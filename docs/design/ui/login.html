@@ -1,0 +1,51 @@
+<!doctype html>
+<html lang="zh-CN">
+<head>
+<meta charset="utf-8">
+<meta name="viewport" content="width=device-width, initial-scale=1">
+<title>选择身份 · 教学运营台</title>
+<link rel="stylesheet" href="assets/css/app.css">
+</head>
+<body data-page="login">
+<div class="standalone">
+  <div class="box">
+    <div class="crumb"><span>edu-data · 静态原型</span></div>
+    <h1>选一个身份进入</h1>
+    <p class="lede">四种身份，四种界面。切换身份不是换主题：导航会加锁、按钮会禁用、范围外的数据不会出现。</p>
+
+    <div class="idlist" id="ids"></div>
+
+    <p style="margin-top:22px;font-size:12px;color:var(--chalk-faint);max-width:56ch">
+      无密码，纯前端模拟。真实系统里这四行分别对应 <code style="color:var(--chalk-dim)">sys_user_role</code> 的不同授予记录，
+      身份由 <code style="color:var(--chalk-dim)">X-User-Id</code> 头传递，机构上下文由 <code style="color:var(--chalk-dim)">X-Institution-Id</code> 指定。
+    </p>
+
+    <div class="rail-foot" style="border-top:1px solid var(--rule);margin-top:26px;padding-top:14px">
+      <span>需求基线 PROJECT_PRD_V3 · 计划基线 v1.0</span>
+      <span>54 个权限点 / 8 个角色 / 4 档数据范围</span>
+      <a href="403.html?as=student&need=P036&from=tickets&code=FORBIDDEN_PERMISSION">看一个 403 长什么样</a>
+    </div>
+  </div>
+</div>
+
+<script src="assets/js/mock.js"></script>
+<script>
+(function () {
+  const M = window.MOCK;
+  const SCOPE = { self: '本人', campus: '本校区', institution: '本机构', all: '全部' };
+  const box = document.getElementById('ids');
+  box.innerHTML = Object.values(M.IDENTITIES).map((i) => {
+    const role = M.roleBy(i.role);
+    return `<a class="idrow" href="index.html?as=${i.key}">
+      <span>
+        <span class="nm">${i.name}</span>
+        <span class="rl">${i.roleName} · ${i.hint}</span>
+      </span>
+      <span class="sc">${SCOPE[i.scope]} · <span class="num">${role.perms.length}</span> 权限点</span>
+      <span class="badge plain">${i.role}</span>
+    </a>`;
+  }).join('');
+})();
+</script>
+</body>
+</html>
