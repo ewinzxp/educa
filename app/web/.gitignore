@@ -1,0 +1,12 @@
+# 依赖与构建产物
+node_modules/
+dist/
+coverage/
+
+# 编辑器/系统噪声
+.DS_Store
+*.local
+
+# 测试与构建缓存
+.vite/
+*.tsbuildinfo
