@@ -3860,7 +3860,7 @@ curl -X POST http://127.0.0.1:8001/api/v1/roles \
 | Q-04 | 响应包 `code` 成功为 `int 0`、失败为 `string` | 客户端严格比较会误判 | 消费方按 HTTP 状态判定；长期统一为 `string` |
 | Q-05 | 分页响应回显**请求原值**而非夹逼后的值 | 用 `pageNo × pageSize` 反推偏移会错 | 只信 `total`，不自算偏移 |
 | Q-08 | `GET /me/cohorts/{id}` 的 `serviceEndAt` 恒为 `null` | 无法展示服务期 | M4 补齐 |
-| **F-04** | **422 响应的 `message` 泄露服务端源码绝对路径与行号** | 信息泄露；且报文随代码布局变化，不可作为契约 | 见下方说明 |
+| **F-04** | **422 响应的 `message` 泄露服务端源码绝对路径与行号** | 信息泄露；且报文随代码布局变化，不可作为契约 | `src/` **已修复**（2026-12-08）；旧 `app/` 的 52 条待随 F-01 迁移时同步 |
 | G-07 | 退款审批/打款无端点 | 退款永远停在 `pending` | M5 |
 | G-08 | 工单无法关闭 | 满意度端点无法成功调用 | M5 |
 | — | `MISSING_USER_ID` 在评价列表端点返回 **400**，其余返回 **401** | 客户端拦截器需特判 | 统一为 401 |
@@ -3868,7 +3868,10 @@ curl -X POST http://127.0.0.1:8001/api/v1/roles \
 
 #### F-04：422 报文泄露源码路径
 
-实测样例（`POST /api/v1/roles`，请求体含非法 `scopeType`）：
+> **状态**：`src/` 的 16 条路由**已修复**（2026-12-08）。旧 `app/` 的 52 条仍是旧行为，
+> 待随 F-01 一并迁移时处理（`app/main.py:70` 同样是 `str(exc)`）。
+
+修复前的实测行为（`POST /api/v1/roles`，请求体含非法 `scopeType`）：
 
 ```json
 {
@@ -3881,13 +3884,26 @@ curl -X POST http://127.0.0.1:8001/api/v1/roles \
 `message` 里出现了**绝对路径、文件名、行号、函数名**。成因：异常处理器对 `RequestValidationError` 直接
 `str(exc)` 输出。这违反「不向客户端暴露堆栈」的基本要求，同时使 422 报文不可作为稳定契约（改代码就变）。
 
-**建议修法**：只输出可结构化的字段级错误，例如
+**修复后的行为**——逐条给出「字段：原因」，路径与行号不再出现：
 
 ```json
-{ "code": "VALIDATION_ERROR", "message": "请求体校验失败", "data": { "errors": [{ "field": "scopeType", "reason": "须为 self/campus/institution/all" }] } }
+{
+  "code": "VALIDATION_ERROR",
+  "message": "body.nickname：不能为空；body.mobile：格式不合法",
+  "data": null
+}
 ```
 
-> 本文档**如实记录当前行为**（见各端点的 422 说明），但不应把该 `message` 内容写进任何前端逻辑。
+`src/main.py` 的 `handle_validation_error` 把 Pydantic 的 `type` 映射成中文原因
+（`missing` → 必填、`string_pattern_mismatch` → 格式不合法……），未命中的类型退回 Pydantic 自带的
+`msg`（它只描述约束、不含路径）。`data` 仍恒为 `null`，未引入 `data.errors` 结构——那会改变
+「失败响应 `data` 为 `null`」的既有约定，不值得为一条错误信息破例。
+
+回归测试 `test_validation_error_does_not_leak_source_path` 会断言 `message` 中不含
+`.py`、`File `、`line ` 与非中文路径分隔符，谁改回 `str(exc)` 这条就会红。
+
+> 本文档如实记录当前行为（见各端点的 422 说明），但**不应把该 `message` 的具体措辞写进任何前端逻辑**——
+> 它是给人读的提示，不是契约字段。需要机器判断时只看 HTTP 422 与 `code`。
 
 ### 10.2 上线前必须解决的两项硬阻塞
 

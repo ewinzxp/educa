@@ -11,6 +11,7 @@ from __future__ import annotations
 import logging
 from collections.abc import AsyncIterator
 from contextlib import asynccontextmanager
+from typing import Any
 
 from fastapi import Depends, FastAPI, Request
 from fastapi.exceptions import RequestValidationError
@@ -60,6 +61,46 @@ for router in ROUTERS:
     app.include_router(router)
 
 
+# Pydantic 的错误类型 → 中文说明。命中就用中文；未命中退回 Pydantic 自带的 `msg`，
+# 它本身只描述约束、不含路径，可以安全外发。
+_VALIDATION_TEXT: dict[str, str] = {
+    "missing": "必填",
+    "string_type": "必须是字符串",
+    "string_too_short": "长度不足",
+    "string_too_long": "长度超出上限",
+    "int_parsing": "必须是整数",
+    "int_type": "必须是整数",
+    "float_parsing": "必须是数字",
+    "bool_parsing": "必须是布尔值",
+    "json_invalid": "请求体不是合法的 JSON",
+    "string_pattern_mismatch": "格式不合法",
+    "literal_error": "取值不在允许范围内",
+    "enum": "取值不在允许范围内",
+    "datetime_parsing": "不是合法的时间格式",
+    "greater_than": "小于允许的最小值",
+    "greater_than_equal": "小于允许的最小值",
+    "less_than": "大于允许的最大值",
+    "less_than_equal": "大于允许的最大值",
+}
+
+
+def _describe(err: dict[str, Any]) -> str:
+    """一条 Pydantic 错误 → `body.mobile：格式不合法`。"""
+    loc = ".".join(str(part) for part in err.get("loc", ())) or "body"
+    kind = str(err.get("type", ""))
+    ctx = err.get("ctx") or {}
+
+    if kind == "string_too_short" and ctx.get("min_length") == 1:
+        text = "不能为空"
+    elif kind == "string_too_short" and "min_length" in ctx:
+        text = f"至少 {ctx['min_length']} 个字符"
+    elif kind == "string_too_long" and "max_length" in ctx:
+        text = f"最多 {ctx['max_length']} 个字符"
+    else:
+        text = _VALIDATION_TEXT.get(kind) or str(err.get("msg") or "取值不合法")
+    return f"{loc}：{text}"
+
+
 @app.exception_handler(AppError)
 async def handle_app_error(_: Request, exc: AppError) -> JSONResponse:
     return JSONResponse(status_code=exc.status_code, content=fail(exc.code, exc.message))
@@ -67,7 +108,17 @@ async def handle_app_error(_: Request, exc: AppError) -> JSONResponse:
 
 @app.exception_handler(RequestValidationError)
 async def handle_validation_error(_: Request, exc: RequestValidationError) -> JSONResponse:
-    return JSONResponse(status_code=422, content=fail(ErrorCode.VALIDATION_ERROR, str(exc)))
+    """把校验失败整理成「字段 + 原因」的清单。
+
+    不能直接 `str(exc)`：Pydantic v2 的字符串化结果会带上
+    `File "D:\\...\\rbac\\api\\admin_users.py", line 270, in create_user` ——
+    服务器绝对路径与行号对外是信息泄露，对调用方也毫无用处。
+    """
+    problems = [_describe(err) for err in exc.errors()]
+    return JSONResponse(
+        status_code=422,
+        content=fail(ErrorCode.VALIDATION_ERROR, "；".join(problems) or "请求参数不合法"),
+    )
 
 
 @app.exception_handler(ValueError)

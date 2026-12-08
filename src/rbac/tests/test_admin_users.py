@@ -29,6 +29,25 @@ def test_create_user_requires_contact(client, admin_headers) -> None:
     assert response.status_code == 422
 
 
+def test_validation_error_does_not_leak_source_path(client, admin_headers) -> None:
+    """F-04 回归：422 的 message 只描述字段，不得带服务器路径与源码行号。
+
+    早期实现直接回 `str(RequestValidationError)`，报文里会出现
+    `File "D:\\...\\admin_users.py", line 270, in create_user`——路径里常含
+    部署者的用户名。谁把它改回去，这条会红。
+    """
+    response = _create_user(client, admin_headers, nickname="", mobile="abc")
+    assert response.status_code == 422
+
+    message = response.json()["message"]
+    assert ".py" not in message
+    assert "line " not in message
+    assert "File " not in message
+    assert "\\" not in message and "/" not in message
+    # 仍然要指出是哪个字段、什么毛病
+    assert "nickname" in message and "mobile" in message
+
+
 def test_create_user_duplicate_mobile_conflict(client, admin_headers) -> None:
     assert _create_user(client, admin_headers).status_code == 200
     duplicated = _create_user(client, admin_headers, nickname="另一个人")

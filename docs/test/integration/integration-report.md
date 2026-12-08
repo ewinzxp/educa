@@ -92,7 +92,7 @@ BASE=http://localhost:5180 npm run shots
 
 | # | 验证项 | 命令 | 结果 |
 | --- | --- | --- | --- |
-| 1 | 后端单测 | `python -m pytest src/rbac/tests` | **227 passed** |
+| 1 | 后端单测 | `python -m pytest src/rbac/tests` | **228 passed** |
 | 2 | 后端静态检查 | `ruff check src/` | 通过，0 问题 |
 | 3 | 后端类型检查 | `pyright src/rbac` | 0 errors / 0 warnings |
 | 4 | 前端类型检查 | `npm run typecheck` | 通过，0 错误 |
@@ -208,9 +208,18 @@ BASE=http://localhost:5180 npm run shots
 | 编号 | 事项 | 影响 | 建议 |
 | --- | --- | --- | --- |
 | F-01 | 旧栈 `app/` 的 52 条业务端点仍未接入 RBAC 守卫 | 迁移期这些端点不受保护 | 与 RBAC 迁移计划同批处理 |
-| F-04 | 422 校验失败的默认响应体带源码路径 | 信息泄露（低危） | 换自定义 `RequestValidationError` 处理器 |
 | R-01 / R-02 | 见 6.1 | 仅 mock 模式 | 保持现状，mock 内已注释说明 |
 | — | 契约测试只覆盖 `src/` 的 16 条路由 | 旧栈端点无契约测试 | 迁移一条补一条 |
+
+**已修复（2026-12-08 补）**
+
+| 编号 | 事项 | 修法 | 回归 |
+| --- | --- | --- | --- |
+| F-04（`src/` 部分） | 422 的 `message` 带源码绝对路径与行号，如 `File "D:\...\admin_users.py", line 270`，路径里含部署者用户名 | `src/main.py` 的 `handle_validation_error` 改为逐条输出「字段：原因」，`type` 映射为中文；`data` 仍为 `null` | `test_validation_error_does_not_leak_source_path`（新增用例） |
+| — | 控制台一条 `/favicon.ico` 404：`index.html` 未声明图标，浏览器盲猜 | 新增 `public/favicon.svg`（盾 + 勾，配色取自主题 `#dfc274` / `#0b1512`）并在 `index.html` 显式声明 | 无头浏览器加载首页后 `issues: []`，零 4xx 请求 |
+
+> F-04 只修了 `src/` 的 16 条。旧 `app/main.py:70` 同样是 `str(exc)`，仍会泄露——
+> 它属于待迁移代码，随 F-01 一并处理，不在本轮扩大战线。
 
 ---
 
@@ -225,8 +234,9 @@ BASE=http://localhost:5180 npm run shots
 | `rbac/api/admin_roles.py` | `_permissions_by_role` 一次查回整页；创建/更新返回同构行 |
 | `rbac/api/auth.py` | 传 `nickname` / `campusName` 给序列化层 |
 | `rbac/api/admin_audit.py` | 批量查昵称 |
-| `rbac/tests/*.py` | 新增 10 项断言（身份、匿名权限、机构校区、授予同构、审计用户名），清理 3 处重复定义 |
-| `README.md` | 用例数 213 → 227 |
+| `main.py` | `handle_validation_error` 不再 `str(exc)`，改为逐条输出「字段：原因」（F-04） |
+| `rbac/tests/*.py` | 新增 11 项断言（身份、匿名权限、机构校区、授予同构、审计用户名、422 不泄露路径），清理 3 处重复定义 |
+| `README.md` | 用例数 213 → 228 |
 
 **前端 `app/web/`**
 
@@ -245,3 +255,4 @@ BASE=http://localhost:5180 npm run shots
 | `src/pages/*.test.tsx`、`src/mocks/authz.test.ts`、`src/api/client.test.ts` | 按新种子与新契约更新断言 |
 | `scripts/shots.mjs`（新）、`package.json` | 截图脚本与 `npm run shots` |
 | `.env.example`（新）、`vite.config.ts` | 联调环境变量与代理目标 |
+| `index.html`、`public/favicon.svg`（新） | 显式声明图标，消掉 `/favicon.ico` 404 |

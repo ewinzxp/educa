@@ -1,0 +1,10 @@
+<svg xmlns="http://www.w3.org/2000/svg" viewBox="0 0 32 32" role="img" aria-label="星辰教育 · 权限治理">
+  <!-- 与界面同一套色：黑板 #0b1512 / 粉笔 #e8ebe3 / 暖金 #dfc274 -->
+  <rect width="32" height="32" rx="7" fill="#0b1512"/>
+  <!-- 盾：权限治理 -->
+  <path d="M16 5.6l8.2 2.9v7.3c0 5.2-3.4 9.4-8.2 10.9-4.8-1.5-8.2-5.7-8.2-10.9V8.5L16 5.6z"
+        fill="none" stroke="#dfc274" stroke-width="2.3" stroke-linejoin="round"/>
+  <!-- 勾：已授予 -->
+  <path d="M12.1 16.1l2.7 2.7 5.1-5.3"
+        fill="none" stroke="#e8ebe3" stroke-width="2.3" stroke-linecap="round" stroke-linejoin="round"/>
+</svg>
