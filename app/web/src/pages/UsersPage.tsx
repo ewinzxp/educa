@@ -19,7 +19,6 @@ import { ApiError } from '@/api/client'
 import { createUser, listUsers } from '@/api/api'
 import { ROLE_DEFS, scopeLabel } from '@/constants/roles'
 import { ORG_TREE } from '@/constants/org'
-import { relative } from '@/lib/format'
 import { useAsync, useDebounced } from '@/lib/useAsync'
 import type { UserStatus } from '@/types'
 
@@ -51,11 +50,14 @@ export function UsersPage() {
   )
 
   const [open, setOpen] = useState(false)
+  // 超管没有所属机构（`institutionId` 为 null），默认取机构树的第一个：
+  // 后端要求 institutionId 落在可管理范围内，留空会直接 400。
+  const defaultInstitutionId = String(me?.institutionId ?? ORG_TREE[0].institutionId)
   const [form, setForm] = useState({
     nickname: '',
     phone: '',
     email: '',
-    institutionId: String(me?.institutionId ?? 1001),
+    institutionId: defaultInstitutionId,
     campusId: '',
   })
   const [submitting, setSubmitting] = useState(false)
@@ -79,7 +81,7 @@ export function UsersPage() {
       })
       toast.push(`已创建 ${created.nickname}（#${created.userId}），初始角色 student`, 'ok')
       setOpen(false)
-      setForm({ nickname: '', phone: '', email: '', institutionId: String(me?.institutionId ?? 1001), campusId: '' })
+      setForm({ nickname: '', phone: '', email: '', institutionId: defaultInstitutionId, campusId: '' })
       query.reload()
     } catch (err) {
       const e = err instanceof ApiError ? err : new ApiError(0, 'UNKNOWN_ERROR', String(err))
@@ -208,7 +210,6 @@ export function UsersPage() {
                   <th>组织</th>
                   <th className="w-[90px]">数据范围</th>
                   <th className="w-[70px]">状态</th>
-                  <th className="w-[90px]">最近登录</th>
                   <th className="w-[64px]" />
                 </tr>
               </thead>
@@ -240,10 +241,12 @@ export function UsersPage() {
                       </div>
                     </td>
                     <td className="text-xs text-chalk-dim">
-                      {u.institutionName}
+                      {u.institutionName ?? '—'}
                       {u.campusName ? <span className="text-chalk-faint"> · {u.campusName}</span> : null}
                     </td>
-                    <td className="text-xs text-chalk-dim">{scopeLabel(u.scopeType)}</td>
+                    <td className="text-xs text-chalk-dim">
+                      {u.scopeType ? scopeLabel(u.scopeType) : '—'}
+                    </td>
                     <td>
                       {u.status === 'active' ? (
                         <Badge tone="ok">启用</Badge>
@@ -251,8 +254,7 @@ export function UsersPage() {
                         <Badge tone="danger">停用</Badge>
                       )}
                     </td>
-                    <td className="text-2xs text-chalk-faint">{relative(u.lastLoginAt)}</td>
-                    <td className="text-right">
+                    <td className="text-right whitespace-nowrap">
                       <Button
                         size="sm"
                         variant="quiet"

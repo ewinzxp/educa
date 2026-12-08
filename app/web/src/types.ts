@@ -1,6 +1,11 @@
 /**
  * 领域类型 —— 逐条对齐 PROJECT_PRD_V3 第 5 章与 6.3 节、权限数据模型-plan 的五张表。
- * 后端就绪后，本文件即为前后端契约的单一来源，不应另起一套字段名。
+ *
+ * **本文件描述的是「页面消费的形状」，不是后端原始报文。** 后端的 wire 形状见
+ * `api/wire.ts`，两者之间的转换全部集中在 `api/api.ts`。这样做的理由：后端字段
+ * 由 PRD 与实现决定（`remark`、`mobile`、`enabled`、`permissions[{permissionNo,...}]`），
+ * 而页面要的是可读的领域模型（`description`、`phone`、`status`、`permissions: P0xx[]`）。
+ * 把转换放一处，页面代码不必知道后端改过几次字段名。
  */
 
 /** 权限点编号，形如 P001 */
@@ -46,11 +51,12 @@ export interface RoleDef {
   permissions: PermissionNo[]
 }
 
-/** 服务端返回的角色（含授权人数） */
+/** 服务端返回的角色（含授权人数与权限点） */
 export interface Role {
   roleId: number
   roleCode: string
   roleName: string
+  /** 来自 `remark` 列 */
   description: string
   scopeType: ScopeType
   maxScopeType: ScopeType
@@ -59,7 +65,6 @@ export interface Role {
   /** 有效授予去重人数 */
   grantCount: number
   permissions: PermissionNo[]
-  createdAt: string
 }
 
 export type UserStatus = 'active' | 'disabled'
@@ -67,18 +72,21 @@ export type UserStatus = 'active' | 'disabled'
 export interface User {
   userId: number
   nickname: string
+  realName: string | null
+  /** 来自 `mobile` 列 */
   phone: string | null
   email: string | null
+  gender: string | null
+  /** 由 `enabled` 布尔推导 */
   status: UserStatus
-  institutionId: number
-  institutionName: string
+  institutionId: number | null
+  institutionName: string | null
   campusId: number | null
   campusName: string | null
   roleCodes: string[]
   roleNames: string[]
-  /** 该用户当前生效的最宽数据范围 */
-  scopeType: ScopeType
-  lastLoginAt: string | null
+  /** 该用户当前生效的最宽数据范围；无生效授予时为 null */
+  scopeType: ScopeType | null
   createdAt: string
 }
 
@@ -87,18 +95,18 @@ export const REVOKE_SENTINEL = '9999-12-31 23:59:59'
 
 export interface UserRoleGrant {
   grantId: number
-  userId: number
   roleCode: string
   roleName: string
   scopeType: ScopeType
   scopeId: number
-  scopeName: string
+  /** 节点名称；`self`/`all` 档无节点，为 null */
+  scopeName: string | null
   grantedBy: number | null
   grantedByName: string | null
   grantedAt: string
   revokedAt: string | null
   revokeReason: string | null
-  /** 撤销时间等于哨兵值即生效中 */
+  /** 撤销时间为空即生效中 */
   active: boolean
 }
 
@@ -139,19 +147,25 @@ export interface Paged<T> {
 /** GET /me/permissions —— 前端菜单与按钮的唯一依据 */
 export interface MePermissions {
   userId: number
-  nickname: string
-  institutionId: number
-  institutionName: string
-  campusId: number | null
+  nickname: string | null
+  institutionId: number | null
+  institutionName: string | null
   campusName: string | null
+  /** 我可切换的机构列表 */
+  institutionContexts: { institutionId: number; institutionName: string | null; active: boolean }[]
   roleCodes: string[]
   roleNames: string[]
   scopeType: ScopeType
-  permissions: PermissionNo[]
-  /** 匿名可用的权限点，不计入角色授权 */
-  anonymousPermissions: PermissionNo[]
+  /** 生效权限码全集（`trade:order:read_self`） */
+  permissions: string[]
+  /** 生效权限点编号（`P018`）—— 菜单与按钮以编号为键 */
+  permissionNos: PermissionNo[]
+  /** 匿名可用的权限点编码，不计入角色授权 */
+  anonymousPermissions: string[]
+  anonymousPermissionNos: PermissionNo[]
 }
 
+/** 职务节点（来自后端 staff_profile 关联） */
 export interface Institution {
   institutionId: number
   name: string

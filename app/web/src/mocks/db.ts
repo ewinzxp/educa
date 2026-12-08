@@ -18,7 +18,8 @@ export interface DbUser {
   phone: string | null
   email: string | null
   status: UserStatus
-  institutionId: number
+  /** 学员没有职员档案，机构与校区为 null（与 `staff_profile` 的 LEFT JOIN 一致） */
+  institutionId: number | null
   campusId: number | null
   lastLoginAt: string | null
   createdAt: string
@@ -119,7 +120,7 @@ interface SeedUser {
   phone: string | null
   email: string | null
   status?: UserStatus
-  institutionId: number
+  institutionId: number | null
   campusId: number | null
   persona: string
   role?: string
@@ -128,174 +129,154 @@ interface SeedUser {
 }
 
 /**
- * 14 个种子用户，覆盖 8 个角色 + 3 种边界：
- * 停用账号、零角色账号、跨机构账号。
+ * 镜像 `init_data.sql` 的 10 个真实种子账号（70001–70010）。
+ * 同一个 id 在 mock 与真实后端里必须指向同一个人，否则「联调通过」只是巧合。
+ * 70101 起是 mock 独有的边界对照组（停用、跨校区、跨机构），真实种子里没有，
+ * 只用来在无后端时验证范围的拦截逻辑。
  */
 const SEED_USERS: SeedUser[] = [
   {
     userId: 70001,
-    nickname: '林知远',
+    nickname: '平台超管',
     phone: '13800000001',
-    email: 'linzhiyuan@edu.example',
-    institutionId: 1001,
-    campusId: 2001,
-    persona: '学员 · 只有本人数据',
-    role: 'student',
-    scope: 'self',
-  },
-  {
-    userId: 70002,
-    nickname: '周舟',
-    phone: '13800000002',
-    email: 'zhouzhou@edu.example',
-    institutionId: 1001,
-    campusId: 2001,
-    persona: '客服 · 望京校区',
-    role: 'service',
-    scope: 'campus',
-  },
-  {
-    userId: 70003,
-    nickname: '陆敏',
-    phone: '13800000003',
-    email: 'lumin@edu.example',
-    institutionId: 1001,
-    campusId: null,
-    persona: '机构管理者 · 星辰教育',
-    role: 'management',
-    scope: 'institution',
-  },
-  {
-    userId: 70004,
-    nickname: '平台运营',
-    phone: '13800000004',
-    email: 'ops@platform.example',
-    institutionId: 1001,
-    campusId: null,
+    email: 'admin@demo.local',
+    institutionId: 1,
+    campusId: 1,
     persona: '平台超管 · 全部范围',
     role: 'platform_admin',
     scope: 'all',
   },
   {
-    userId: 70005,
-    nickname: '韩雪',
-    phone: '13800000005',
-    email: 'hanxue@edu.example',
-    institutionId: 1001,
-    campusId: null,
-    persona: '教务 · 星辰教育',
-    role: 'academic',
+    userId: 70002,
+    nickname: '星辰-机构管理者',
+    phone: '13800000002',
+    email: 'wang@demo.local',
+    institutionId: 1,
+    campusId: 1,
+    persona: '机构管理者 · 星辰教育',
+    role: 'management',
     scope: 'institution',
   },
   {
-    userId: 70006,
-    nickname: '陈默',
-    phone: '13800000006',
-    email: 'chenmo@edu.example',
-    institutionId: 1001,
-    campusId: 2001,
+    userId: 70003,
+    nickname: '星辰-运营',
+    phone: '13800000003',
+    email: 'qian@demo.local',
+    institutionId: 1,
+    campusId: null,
+    persona: '运营 · 星辰教育（无校区）',
+    role: 'operations',
+    scope: 'institution',
+  },
+  {
+    userId: 70004,
+    nickname: '星辰-客服',
+    phone: '13800000004',
+    email: 'sun@demo.local',
+    institutionId: 1,
+    campusId: 1,
+    persona: '客服 · 望京校区',
+    role: 'service',
+    scope: 'campus',
+  },
+  {
+    userId: 70005,
+    nickname: '星辰-课程顾问',
+    phone: '13800000005',
+    email: 'li@demo.local',
+    institutionId: 1,
+    campusId: 1,
     persona: '销售 · 望京校区',
     role: 'sales',
     scope: 'campus',
   },
   {
-    userId: 70007,
-    nickname: '吴岚',
-    phone: '13800000007',
-    email: 'wulan@edu.example',
-    institutionId: 1001,
-    campusId: null,
-    persona: '运营 · 星辰教育',
-    role: 'operations',
+    userId: 70006,
+    nickname: '星辰-教务',
+    phone: '13800000006',
+    email: 'zhou@demo.local',
+    institutionId: 1,
+    campusId: 1,
+    persona: '教务 · 星辰教育',
+    role: 'academic',
     scope: 'institution',
   },
   {
-    userId: 70008,
-    nickname: '郑楠',
-    phone: '13800000008',
-    email: 'zhengnan@edu.example',
-    institutionId: 1001,
-    campusId: 2001,
+    userId: 70007,
+    nickname: '星辰-讲师',
+    phone: '13800000007',
+    email: 'wu@demo.local',
+    institutionId: 1,
+    campusId: 1,
     persona: '讲师 · 望京校区',
     role: 'teacher',
+    scope: 'campus',
+  },
+  {
+    userId: 70008,
+    nickname: '学员-陈同学',
+    phone: '13800000008',
+    email: 'chen@demo.local',
+    institutionId: null,
+    campusId: null,
+    persona: '学员 · 只有本人数据，无职员档案',
+    role: 'student',
     scope: 'self',
   },
   {
     userId: 70009,
-    nickname: '苏晓',
+    nickname: '辰光-学员',
     phone: '13800000009',
-    email: 'suxiao@edu.example',
-    institutionId: 1001,
-    campusId: 2001,
-    persona: '学员 · 望京校区',
+    email: 'lin@demo.local',
+    institutionId: null,
+    campusId: null,
+    persona: '学员 · 另一机构，同样只有本人数据',
     role: 'student',
     scope: 'self',
   },
   {
     userId: 70010,
-    nickname: '何川',
+    nickname: '新入职-待分配',
     phone: '13800000010',
-    email: 'hechuan@edu.example',
-    institutionId: 1001,
-    campusId: 2002,
-    persona: '学员 · 中关村校区',
-    role: 'student',
-    scope: 'self',
+    email: 'zheng@demo.local',
+    institutionId: null,
+    campusId: null,
+    persona: '零角色 · 什么都看不到',
+    noRole: true,
   },
   {
-    userId: 70011,
-    nickname: '许安',
-    phone: '13800000011',
+    userId: 70101,
+    nickname: '许安（对照）',
+    phone: '13800000101',
     email: 'xuan@edu.example',
-    institutionId: 1001,
-    campusId: 2002,
-    persona: '客服 · 中关村校区（跨范围对照组）',
+    institutionId: 1,
+    campusId: 2,
+    persona: '客服 · 中关村校区（跨校区对照组，仅 mock）',
     role: 'service',
     scope: 'campus',
   },
   {
-    userId: 70012,
-    nickname: '王沐',
-    phone: '13800000012',
-    email: 'wangmu@edu.example',
-    institutionId: 1001,
-    campusId: 2002,
-    persona: '学员 · 中关村校区',
-    role: 'student',
-    scope: 'self',
-  },
-  {
-    userId: 70013,
-    nickname: '顾南',
-    phone: '13800000013',
+    userId: 70102,
+    nickname: '顾南（对照）',
+    phone: '13800000102',
     email: 'gunan@edu.example',
-    institutionId: 1002,
-    campusId: 2003,
-    persona: '机构管理者 · 辰光教育（跨机构）',
+    institutionId: 2,
+    campusId: 3,
+    persona: '机构管理者 · 辰光教育（跨机构对照组，仅 mock）',
     role: 'management',
     scope: 'institution',
   },
   {
-    userId: 70014,
-    nickname: '孟迟',
-    phone: '13800000014',
+    userId: 70103,
+    nickname: '孟迟（对照）',
+    phone: '13800000103',
     email: 'mengchi@edu.example',
     status: 'disabled',
-    institutionId: 1001,
-    campusId: 2001,
-    persona: '已停用账号',
+    institutionId: 1,
+    campusId: 1,
+    persona: '已停用账号（仅 mock）',
     role: 'student',
     scope: 'self',
-  },
-  {
-    userId: 70015,
-    nickname: '新入职-待分配',
-    phone: '13800000015',
-    email: 'pending@edu.example',
-    institutionId: 1001,
-    campusId: 2001,
-    persona: '零角色 · 什么都看不到',
-    noRole: true,
   },
 ]
 
@@ -328,9 +309,9 @@ function seedUsersAndGrants(): { users: DbUser[]; grants: DbGrant[] } {
           s.scope === 'campus'
             ? (s.campusId ?? 0)
             : s.scope === 'institution'
-              ? s.institutionId
+              ? (s.institutionId ?? 0)
               : 0,
-        grantedBy: 70004,
+        grantedBy: 70001,
         grantedAt: ts(-55 + idx, 10, 0),
         revokedAt: REVOKE_SENTINEL,
         revokeReason: null,
@@ -338,14 +319,15 @@ function seedUsersAndGrants(): { users: DbUser[]; grants: DbGrant[] } {
     }
   })
 
-  // 一条历史授予：周舟曾是「运营」，两个月前被撤销 —— 用来验证「撤销不删行」
+  // 一条历史授予：70004 曾是「运营」，岗位调整转客服时被撤销 —— 验证「撤销不删行」。
+  // 真实种子数据里也有这一条（联调契约测试对它有断言）。
   grants.push({
     grantId: gid++,
-    userId: 70002,
+    userId: 70004,
     roleCode: 'operations',
     scopeType: 'institution',
-    scopeId: 1001,
-    grantedBy: 70004,
+    scopeId: 1,
+    grantedBy: 70001,
     grantedAt: ts(-80, 10, 0),
     revokedAt: ts(-45, 15, 20),
     revokeReason: '岗位调整，转为客服',
@@ -364,26 +346,26 @@ const AUDIT_TEMPLATES: {
   denyType: DenyType | null
   detail: string | null
 }[] = [
-  { offsetMin: 3, userId: 70002, method: 'GET', path: '/api/v1/users', perm: 'P047', result: 'deny', denyType: 'missing_permission', detail: '客服角色不含 system:user:read' },
-  { offsetMin: 8, userId: 70003, method: 'GET', path: '/api/v1/users', perm: 'P047', result: 'allow', denyType: null, detail: null },
-  { offsetMin: 14, userId: 70015, method: 'GET', path: '/api/v1/roles', perm: 'P050', result: 'deny', denyType: 'no_role', detail: '该账号无任何生效角色' },
-  { offsetMin: 19, userId: 70011, method: 'GET', path: '/api/v1/roles/:id', perm: 'P050', result: 'deny', denyType: 'missing_permission', detail: '客服角色不含 system:role:read' },
-  { offsetMin: 25, userId: 70001, method: 'GET', path: '/api/v1/users/70009', perm: 'P047', result: 'deny', denyType: 'missing_permission', detail: '学员角色不含 system:user:read' },
-  { offsetMin: 32, userId: 70003, method: 'PUT', path: '/api/v1/roles/3/permissions', perm: 'P051', result: 'deny', denyType: 'missing_permission', detail: '机构管理者不含 system:role:update_permissions' },
-  { offsetMin: 41, userId: 70004, method: 'PUT', path: '/api/v1/roles/8/permissions', perm: 'P051', result: 'deny', denyType: 'missing_permission', detail: '平台超管权限矩阵拒绝改写' },
-  { offsetMin: 52, userId: 70003, method: 'GET', path: '/api/v1/users/70013', perm: 'P047', result: 'deny', denyType: 'scope_denied', detail: '目标用户不在本机构范围内' },
-  { offsetMin: 63, userId: 70002, method: 'POST', path: '/api/v1/users/70002/roles', perm: 'P049', result: 'deny', denyType: 'missing_permission', detail: '自我授予被拦截' },
-  { offsetMin: 74, userId: 70007, method: 'GET', path: '/api/v1/users', perm: 'P047', result: 'allow', denyType: null, detail: null },
-  { offsetMin: 88, userId: 70004, method: 'GET', path: '/api/v1/auth-audit-logs', perm: 'P054', result: 'allow', denyType: null, detail: null },
-  { offsetMin: 96, userId: 70005, method: 'GET', path: '/api/v1/roles', perm: 'P050', result: 'deny', denyType: 'missing_permission', detail: '教务角色不含 system:role:read' },
-  { offsetMin: 110, userId: 70002, method: 'GET', path: '/api/v1/users', perm: 'P047', result: 'deny', denyType: 'missing_permission', detail: '客服角色不含 system:user:read' },
-  { offsetMin: 124, userId: 70003, method: 'POST', path: '/api/v1/users', perm: 'P046', result: 'allow', denyType: null, detail: null },
-  { offsetMin: 139, userId: 70013, method: 'GET', path: '/api/v1/users', perm: 'P047', result: 'allow', denyType: null, detail: null },
-  { offsetMin: 152, userId: 70010, method: 'GET', path: '/api/v1/me/permissions', perm: null, result: 'allow', denyType: null, detail: null },
+  { offsetMin: 3, userId: 70004, method: 'GET', path: '/api/v1/users', perm: 'P047', result: 'deny', denyType: 'missing_permission', detail: '客服角色不含 system:user:read' },
+  { offsetMin: 8, userId: 70002, method: 'GET', path: '/api/v1/users', perm: 'P047', result: 'allow', denyType: null, detail: null },
+  { offsetMin: 14, userId: 70010, method: 'GET', path: '/api/v1/roles', perm: 'P050', result: 'deny', denyType: 'no_role', detail: '该账号无任何生效角色' },
+  { offsetMin: 19, userId: 70101, method: 'GET', path: '/api/v1/roles/:id', perm: 'P050', result: 'deny', denyType: 'missing_permission', detail: '客服角色不含 system:role:read' },
+  { offsetMin: 25, userId: 70008, method: 'GET', path: '/api/v1/users/70009', perm: 'P047', result: 'deny', denyType: 'missing_permission', detail: '学员角色不含 system:user:read' },
+  { offsetMin: 32, userId: 70002, method: 'PUT', path: '/api/v1/roles/3/permissions', perm: 'P051', result: 'deny', denyType: 'missing_permission', detail: '机构管理者不含 system:role:update_permissions' },
+  { offsetMin: 41, userId: 70001, method: 'PUT', path: '/api/v1/roles/8/permissions', perm: 'P051', result: 'deny', denyType: 'missing_permission', detail: '平台超管权限矩阵拒绝改写' },
+  { offsetMin: 52, userId: 70002, method: 'GET', path: '/api/v1/users/70102', perm: 'P047', result: 'deny', denyType: 'scope_denied', detail: '目标用户不在本机构范围内' },
+  { offsetMin: 63, userId: 70004, method: 'POST', path: '/api/v1/users/70004/roles', perm: 'P049', result: 'deny', denyType: 'missing_permission', detail: '自我授予被拦截' },
+  { offsetMin: 74, userId: 70003, method: 'GET', path: '/api/v1/users', perm: 'P047', result: 'allow', denyType: null, detail: null },
+  { offsetMin: 88, userId: 70001, method: 'GET', path: '/api/v1/auth-audit-logs', perm: 'P054', result: 'allow', denyType: null, detail: null },
+  { offsetMin: 96, userId: 70006, method: 'GET', path: '/api/v1/roles', perm: 'P050', result: 'deny', denyType: 'missing_permission', detail: '教务角色不含 system:role:read' },
+  { offsetMin: 110, userId: 70004, method: 'GET', path: '/api/v1/users', perm: 'P047', result: 'deny', denyType: 'missing_permission', detail: '客服角色不含 system:user:read' },
+  { offsetMin: 124, userId: 70002, method: 'POST', path: '/api/v1/users', perm: 'P046', result: 'allow', denyType: null, detail: null },
+  { offsetMin: 139, userId: 70102, method: 'GET', path: '/api/v1/users', perm: 'P047', result: 'allow', denyType: null, detail: null },
+  { offsetMin: 152, userId: 70009, method: 'GET', path: '/api/v1/me/permissions', perm: null, result: 'allow', denyType: null, detail: null },
   { offsetMin: 166, userId: null, method: 'GET', path: '/api/v1/roles', perm: 'P050', result: 'deny', denyType: 'missing_permission', detail: '未携带 X-User-Id，匿名不可访问' },
-  { offsetMin: 181, userId: 70006, method: 'GET', path: '/api/v1/users', perm: 'P047', result: 'deny', denyType: 'missing_permission', detail: '销售角色不含 system:user:read' },
-  { offsetMin: 205, userId: 70003, method: 'GET', path: '/api/v1/users/70004', perm: 'P047', result: 'deny', denyType: 'scope_denied', detail: '超管账号不在机构管理者的可管理范围' },
-  { offsetMin: 230, userId: 70004, method: 'PATCH', path: '/api/v1/users/70003/status', perm: 'P048', result: 'allow', denyType: null, detail: null },
+  { offsetMin: 181, userId: 70005, method: 'GET', path: '/api/v1/users', perm: 'P047', result: 'deny', denyType: 'missing_permission', detail: '销售角色不含 system:user:read' },
+  { offsetMin: 205, userId: 70002, method: 'GET', path: '/api/v1/users/70001', perm: 'P047', result: 'deny', denyType: 'scope_denied', detail: '超管账号不在机构管理者的可管理范围' },
+  { offsetMin: 230, userId: 70001, method: 'PATCH', path: '/api/v1/users/70004/status', perm: 'P048', result: 'allow', denyType: null, detail: null },
 ]
 
 function seedAudits(): DbAudit[] {
@@ -418,7 +400,7 @@ function seed(): DbState {
     grants,
     roles: seedRoles(),
     audits: seedAudits(),
-    seq: { grant: grants.length + 1, role: 100, audit: AUDIT_TEMPLATES.length + 1, user: 70016 },
+    seq: { grant: grants.length + 1, role: 100, audit: AUDIT_TEMPLATES.length + 1, user: 70104 },
   }
 }
 

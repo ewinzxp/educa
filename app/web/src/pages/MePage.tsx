@@ -26,7 +26,7 @@ export function MePage() {
     )
   }
 
-  const held = new Set(me.permissions)
+  const held = new Set(me.permissionNos)
 
   return (
     <div className="animate-rise">
@@ -58,7 +58,9 @@ export function MePage() {
                 items={[
                   { k: '昵称', v: me.nickname },
                   { k: '用户 ID', v: <span className="tabular">#{me.userId}</span> },
-                  { k: '机构', v: me.institutionName },
+                  // 平台超管没有机构上下文（不在任何机构任职），这里兜底成「—」，
+                  // 与用户列表/详情页对空值的呈现保持一致
+                  { k: '机构', v: me.institutionName ?? '—' },
                   { k: '校区', v: me.campusName ?? '—' },
                   { k: '数据范围', v: scopeLabel(me.scopeType) },
                   { k: '生效角色', v: me.roleCodes.join('、') || '无' },

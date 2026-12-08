@@ -14,30 +14,34 @@ import {
 import { listAuditLogs } from '@/api/api'
 import { PERMISSION_BY_NO } from '@/constants/permissions'
 import { dateTime } from '@/lib/format'
-import { useAsync, useDebounced } from '@/lib/useAsync'
+import { useAsync } from '@/lib/useAsync'
 import { DENY_LABEL } from '@/constants/labels'
 
 export function AuditPage() {
   const { has } = useAuth()
   const [result, setResult] = useState<'allow' | 'deny' | ''>('')
-  const [denyType, setDenyType] = useState('')
   const [userId, setUserId] = useState('')
-  const [keyword, setKeyword] = useState('')
+  const [from, setFrom] = useState('')
+  const [to, setTo] = useState('')
   const [pageNo, setPageNo] = useState(1)
   const [pageSize, setPageSize] = useState(20)
 
-  const kw = useDebounced(keyword)
+  // 后端只支持「用户 / 结果 / 时间区间」三类筛选，没有 denyType 与关键词参数。
+  // 日期选择器给的是 `YYYY-MM-DD`，补成 `YYYY-MM-DD HH:mm:ss` 才能闭区间比较。
+  const dayStart = from ? `${from} 00:00:00` : undefined
+  const dayEnd = to ? `${to} 23:59:59` : undefined
+
   const query = useAsync(
     () =>
       listAuditLogs({
         pageNo,
         pageSize,
         result,
-        denyType,
-        keyword: kw,
+        from: dayStart,
+        to: dayEnd,
         userId: userId && /^\d+$/.test(userId) ? Number(userId) : undefined,
       }),
-    [pageNo, pageSize, result, denyType, kw, userId],
+    [pageNo, pageSize, result, from, to, userId],
   )
 
   return (
@@ -68,21 +72,6 @@ export function AuditPage() {
           <option value="deny">拒绝</option>
           <option value="allow">放行</option>
         </Select>
-        <Select
-          aria-label="按拒绝类型筛选"
-          className="h-8 w-[164px] py-0"
-          value={denyType}
-          onChange={(e) => {
-            setDenyType(e.target.value)
-            setPageNo(1)
-          }}
-        >
-          <option value="">全部拒绝类型</option>
-          <option value="no_role">no_role</option>
-          <option value="missing_permission">missing_permission</option>
-          <option value="scope_denied">scope_denied</option>
-          <option value="invalid_context">invalid_context</option>
-        </Select>
         <Input
           aria-label="按用户 ID 筛选"
           placeholder="用户 ID"
@@ -95,24 +84,35 @@ export function AuditPage() {
           className="h-8 w-[104px] py-0"
         />
         <Input
-          aria-label="搜索路径或详情"
-          placeholder="搜索路径、权限码或详情"
-          value={keyword}
+          aria-label="起始日期"
+          type="date"
+          value={from}
           onChange={(e) => {
-            setKeyword(e.target.value)
+            setFrom(e.target.value)
             setPageNo(1)
           }}
-          className="h-8 w-[248px] py-0"
+          className="h-8 w-[148px] py-0"
         />
-        {result || denyType || userId || keyword ? (
+        <span className="text-2xs text-chalk-faint">至</span>
+        <Input
+          aria-label="结束日期"
+          type="date"
+          value={to}
+          onChange={(e) => {
+            setTo(e.target.value)
+            setPageNo(1)
+          }}
+          className="h-8 w-[148px] py-0"
+        />
+        {result || userId || from || to ? (
           <Button
             size="sm"
             variant="quiet"
             onClick={() => {
               setResult('')
-              setDenyType('')
               setUserId('')
-              setKeyword('')
+              setFrom('')
+              setTo('')
               setPageNo(1)
             }}
           >

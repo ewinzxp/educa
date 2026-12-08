@@ -8,7 +8,7 @@ import { renderAt } from '@/test/utils'
  */
 describe('页面级授权守卫', () => {
   it('学员访问用户管理 → 403 FORBIDDEN_PERMISSION，并指出缺哪个权限点', async () => {
-    renderAt('/users', 70001)
+    renderAt('/users', 70008)
 
     expect(await screen.findByRole('heading', { name: '这一步没有通过授权判定' })).toBeInTheDocument()
     expect(screen.getByText('FORBIDDEN_PERMISSION')).toBeInTheDocument()
@@ -17,7 +17,7 @@ describe('页面级授权守卫', () => {
   })
 
   it('零角色账号 → NO_ROLE_ASSIGNED，而不是笼统的 403', async () => {
-    renderAt('/users', 70015)
+    renderAt('/users', 70010)
 
     expect(await screen.findByRole('heading', { name: '这一步没有通过授权判定' })).toBeInTheDocument()
     expect(screen.getByText('NO_ROLE_ASSIGNED')).toBeInTheDocument()
@@ -25,13 +25,13 @@ describe('页面级授权守卫', () => {
   })
 
   it('机构管理者能进入用户页并看到列表', async () => {
-    renderAt('/users', 70003)
+    renderAt('/users', 70002)
     expect(await screen.findByRole('heading', { name: '用户', level: 1 })).toBeInTheDocument()
     expect(await screen.findByRole('table')).toBeInTheDocument()
   })
 
   it('客服进入角色管理 → 403，因为角色读权限只给管理与超管', async () => {
-    renderAt('/roles', 70002)
+    renderAt('/roles', 70004)
     expect(await screen.findByRole('heading', { name: '这一步没有通过授权判定' })).toBeInTheDocument()
     expect(screen.getByText('system:role:read')).toBeInTheDocument()
   })
@@ -44,7 +44,7 @@ describe('页面级授权守卫', () => {
 
 describe('导航加锁', () => {
   it('低权限身份的导航项仍然可点（点了看到真实 403，而不是被藏起来）', async () => {
-    renderAt('/', 70001)
+    renderAt('/', 70008)
     const nav = await screen.findByRole('navigation', { name: '主导航' })
     const users = within(nav).getByRole('link', { name: /用户/ })
     expect(users).toBeInTheDocument()

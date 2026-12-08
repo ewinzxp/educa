@@ -11,7 +11,7 @@ from sqlalchemy import select
 from sqlalchemy.orm import Session
 
 from core.response import ok
-from db.models import OrgInstitution
+from db.models import OrgCampus, OrgInstitution, StaffProfile, SysUser
 from db.session import get_session
 
 from .. import serializers
@@ -43,4 +43,21 @@ def me_permissions(
         }
         for institution_id in institution_ids
     ]
-    return ok(serializers.me_permissions(auth, contexts))
+    nickname = session.execute(
+        select(SysUser.nickname).where(SysUser.id == auth.user_id)
+    ).scalar_one_or_none()
+    # 校区取自职员档案：只有职员才有固定校区，学员的校区随班次走（后续模块）。
+    campus_name = session.execute(
+        select(OrgCampus.campus_name)
+        .join(StaffProfile, StaffProfile.campus_id == OrgCampus.id)
+        .where(StaffProfile.user_id == auth.user_id, StaffProfile.yn == 1)
+    ).scalars().first()
+    return ok(
+        serializers.me_permissions(
+            auth,
+            contexts,
+            nickname=None if nickname is None else str(nickname),
+            institution_name=names.get(auth.institution_id) if auth.institution_id else None,
+            campus_name=None if campus_name is None else str(campus_name),
+        )
+    )

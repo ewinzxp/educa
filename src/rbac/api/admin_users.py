@@ -11,6 +11,7 @@
 
 from __future__ import annotations
 
+from collections.abc import Sequence
 from typing import Any
 
 from fastapi import APIRouter, Depends, Query
@@ -132,6 +133,99 @@ def _user_or_404(session: Session, scope: ScopeContext, user_id: int) -> SysUser
     return user
 
 
+def _org_of(
+    session: Session,
+    user_ids: list[int],
+    prefer_institution_id: int | None = None,
+) -> dict[int, dict[str, Any]]:
+    """批量取用户的机构/校区归属，供列表与详情的展示字段使用。
+
+    只查 `staff_profile`：学员档案没有 `institution_id` 列（见 `_scope_filter` 的说明），
+    学员因此返回空 dict，前端显示「—」而不是编造一个机构。批量查询而非逐用户查，避免 N+1。
+
+    **多机构任职者（如 70002 在两家机构都有档案）必须按当前机构上下文取值**：一个人会有
+    两行档案，若直接按字典覆盖就会随机取到最后一行，页面上的机构名会随 SQL 返回顺序变化。
+    这里优先取 `prefer_institution_id` 命中的那行，否则取机构号最小的一行，保证确定性。
+    """
+    if not user_ids:
+        return {}
+    rows = session.execute(
+        select(
+            StaffProfile.user_id,
+            StaffProfile.institution_id,
+            OrgInstitution.institution_name,
+            StaffProfile.campus_id,
+            OrgCampus.campus_name,
+        )
+        .outerjoin(OrgInstitution, OrgInstitution.id == StaffProfile.institution_id)
+        .outerjoin(OrgCampus, OrgCampus.id == StaffProfile.campus_id)
+        .where(StaffProfile.user_id.in_(user_ids), StaffProfile.yn == 1)
+    ).all()
+    picked: dict[int, dict[str, Any]] = {}
+    ranks: dict[int, tuple[int, int]] = {}
+    for row in rows:
+        user_id = int(row[0])
+        institution_id = row[1]
+        # 排序键：命中当前上下文者优先（0），其余按机构号升序。
+        rank = (0 if institution_id == prefer_institution_id else 1, institution_id or 0)
+        if user_id in ranks and ranks[user_id] <= rank:
+            continue
+        ranks[user_id] = rank
+        picked[user_id] = {
+            "institutionId": institution_id,
+            "institutionName": row[2],
+            "campusId": row[3],
+            "campusName": row[4],
+        }
+    return picked
+
+
+def _display_names(
+    session: Session, rows: Sequence[Any]
+) -> tuple[dict[int, str], dict[int, str], dict[int, str]]:
+    """批量取授予涉及的三类名称：授予人昵称、机构名、校区名。
+
+    逐条查会变成 3N 次查询；这里固定三次，且只查这一页真正用到的 id。
+    """
+    granted_by = {int(row.granted_by) for row, _ in rows if row.granted_by is not None}
+    institution_ids = {
+        int(row.scope_id) for row, _ in rows if row.scope_type == "institution" and row.scope_id
+    }
+    campus_ids = {
+        int(row.scope_id) for row, _ in rows if row.scope_type == "campus" and row.scope_id
+    }
+
+    people: dict[int, str] = {}
+    if granted_by:
+        people = {
+            int(row[0]): str(row[1])
+            for row in session.execute(
+                select(SysUser.id, SysUser.nickname).where(SysUser.id.in_(granted_by))
+            ).all()
+        }
+    institutions: dict[int, str] = {}
+    if institution_ids:
+        institutions = {
+            int(row[0]): str(row[1])
+            for row in session.execute(
+                select(OrgInstitution.id, OrgInstitution.institution_name).where(
+                    OrgInstitution.id.in_(institution_ids)
+                )
+            ).all()
+        }
+    campuses: dict[int, str] = {}
+    if campus_ids:
+        campuses = {
+            int(row[0]): str(row[1])
+            for row in session.execute(
+                select(OrgCampus.id, OrgCampus.campus_name).where(
+                    OrgCampus.id.in_(campus_ids)
+                )
+            ).all()
+        }
+    return people, institutions, campuses
+
+
 def _grants_of(session: Session, user_id: int, *, include_revoked: bool) -> list[dict[str, Any]]:
     stmt = (
         select(SysUserRole, SysRole.role_code)
@@ -140,8 +234,26 @@ def _grants_of(session: Session, user_id: int, *, include_revoked: bool) -> list
         .order_by(SysUserRole.id)
     )
     if not include_revoked:
-        stmt = stmt.where(SysUserRole.revoked_at == authz.config.REVOKED_SENTINEL)
-    return [serializers.user_grant(grant_row, str(role_code)) for grant_row, role_code in session.execute(stmt).all()]
+        stmt = stmt.where(SysUserRole.revoked_at == config.REVOKED_SENTINEL)
+    rows = session.execute(stmt).all()
+    people, institutions, campuses = _display_names(session, rows)
+
+    def scope_name(scope_type: str, scope_id: int) -> str | None:
+        if scope_type == "institution":
+            return institutions.get(scope_id)
+        if scope_type == "campus":
+            return campuses.get(scope_id)
+        return None
+
+    return [
+        serializers.user_grant(
+            grant_row,
+            str(role_code),
+            people.get(int(grant_row.granted_by)) if grant_row.granted_by else None,
+            scope_name(str(grant_row.scope_type), int(grant_row.scope_id)),
+        )
+        for grant_row, role_code in rows
+    ]
 
 
 def _role_by_code(session: Session, role_code: str) -> SysRole:
@@ -268,7 +380,7 @@ def list_users(
     role_code: str | None = Query(default=None, alias="roleCode"),
     enabled: bool | None = Query(default=None),
     institution_id: int | None = Query(default=None, alias="institutionId"),
-    _: AuthContext = Depends(get_auth),
+    auth: AuthContext = Depends(get_auth),
     session: Session = Depends(get_session),
     scope: ScopeContext = Depends(get_scope_context),
 ) -> dict[str, object]:
@@ -302,23 +414,50 @@ def list_users(
                 SysUserRole.revoked_at == authz.config.REVOKED_SENTINEL,
             )
         ).all()
+        # 列表里的授予与详情同构：节点名、授予人都解析出来。
+        # 一次性把整页的授予行交给 _display_names，多花 3 次查询而不是 3N 次。
+        people, institutions, campuses = _display_names(
+            session, [(grant_row, role_code) for _, grant_row, role_code in rows]
+        )
         for row_user_id, grant_row, row_role_code in rows:
+            if grant_row.scope_type == "institution":
+                node_name = institutions.get(int(grant_row.scope_id))
+            elif grant_row.scope_type == "campus":
+                node_name = campuses.get(int(grant_row.scope_id))
+            else:
+                node_name = None
             roles_by_user[int(row_user_id)].append(
-                serializers.user_grant(grant_row, str(row_role_code))
+                serializers.user_grant(
+                    grant_row,
+                    str(row_role_code),
+                    people.get(int(grant_row.granted_by)) if grant_row.granted_by else None,
+                    node_name,
+                )
             )
-    items = [serializers.user_row(user, roles_by_user[user.id]) for user in users]
+    org = _org_of(session, list(roles_by_user), auth.institution_id)
+    items = [
+        serializers.user_row(user, roles_by_user[user.id], org.get(user.id))
+        for user in users
+    ]
     return ok(page(items, page_ctx.page_no, page_ctx.page_size, total))
 
 
 @router.get("/users/{user_id}", summary="用户详情（含角色授予，含已撤销）")
 def get_user(
     user_id: int,
-    _: AuthContext = Depends(get_auth),
+    auth: AuthContext = Depends(get_auth),
     session: Session = Depends(get_session),
     scope: ScopeContext = Depends(get_scope_context),
 ) -> dict[str, object]:
     user = _user_or_404(session, scope, user_id)
-    return ok(serializers.user_row(user, _grants_of(session, user_id, include_revoked=True)))
+    org = _org_of(session, [user_id], auth.institution_id)
+    return ok(
+        serializers.user_row(
+            user,
+            _grants_of(session, user_id, include_revoked=True),
+            org.get(user_id),
+        )
+    )
 
 
 @router.patch("/users/{user_id}/status", summary="启用 / 停用用户")
@@ -437,14 +576,14 @@ def grant_role(
         path_template="/api/v1/users/{user_id}/roles",
         institution_id=auth.institution_id,
     )
-    return ok(
-        {
-            "grantId": grant.id,
-            "roleCode": role.role_code,
-            "scopeType": scope_type,
-            "scopeId": scope_id,
-        }
+    # 返回完整授予行，与列表/详情里的授予同构：前端不必为「刚建的那条」写特例，
+    # 也不会因为缺少 revokedAt 而把新授予误判成已撤销。
+    created = next(
+        item
+        for item in _grants_of(session, user_id, include_revoked=True)
+        if item["grantId"] == grant.id
     )
+    return ok(created)
 
 
 @router.delete("/users/{user_id}/roles/{grant_id}", summary="撤销角色")

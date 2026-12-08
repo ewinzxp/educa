@@ -106,3 +106,15 @@ def test_admin_change_written_with_diff(client, admin_headers, db) -> None:
     details = [item["detail"] or "" for item in rows]
     assert any("overwrite_role_permissions" in detail for detail in details)
     assert any('"added"' in detail for detail in details)
+
+
+def test_audit_rows_carry_user_name(client, admin_headers, service_headers) -> None:
+    """审计列表要能显示「谁被拒了」。只给 userId 的话页面就得再查一次用户。"""
+    client.get("/api/v1/roles", headers=service_headers)  # 触发一条 deny
+
+    items = client.get(
+        "/api/v1/auth-audit-logs?pageSize=50", headers=admin_headers
+    ).json()["data"]["list"]
+    hit = [item for item in items if item["userId"] == 70004 and item["result"] == "deny"]
+    assert hit, "未找到刚才那条拒绝记录"
+    assert hit[0]["userName"] == "星辰-客服"

@@ -4,14 +4,14 @@ import userEvent from '@testing-library/user-event'
 import { renderAt } from '@/test/utils'
 
 describe('登录（选身份）', () => {
-  it('列出 6 个演示身份，并显示各自权限点数', async () => {
+  it('列出 10 个种子身份，并显示各自权限点数', async () => {
     renderAt('/login')
 
     expect(await screen.findByText('以哪个身份进入')).toBeInTheDocument()
-    const items = screen.getAllByRole('button', { name: /#700/ })
-    expect(items.length).toBeGreaterThanOrEqual(6)
+    const items = screen.getAllByRole('button', { name: /#70/ })
+    expect(items).toHaveLength(10)
     expect(screen.getByText('54 点')).toBeInTheDocument()
-    // 林知远与孟迟都是 student，各 32 点
+    // 70008 与 70009 都是 student，各 32 点
     expect(screen.getAllByText('32 点')).toHaveLength(2)
   })
 
@@ -19,9 +19,11 @@ describe('登录（选身份）', () => {
     const user = userEvent.setup()
     renderAt('/login')
 
-    await user.click(await screen.findByRole('button', { name: /周舟/ }))
+    await user.click(await screen.findByRole('button', { name: /星辰-客服/ }))
 
-    expect(await screen.findByRole('heading', { name: /周舟，这是你当前的授权面/ })).toBeInTheDocument()
+    expect(
+      await screen.findByRole('heading', { name: /星辰-客服，这是你当前的授权面/ }),
+    ).toBeInTheDocument()
     expect(screen.getAllByTestId('perm-ratio')[0]).toHaveTextContent('41/54')
   })
 
@@ -39,7 +41,7 @@ describe('登录（选身份）', () => {
     const user = userEvent.setup()
     renderAt('/login')
 
-    await user.type(await screen.findByLabelText('或用任意用户 ID 登录'), '70014')
+    await user.type(await screen.findByLabelText('或用任意用户 ID 登录'), '70103')
     await user.click(screen.getByRole('button', { name: '进入' }))
 
     // AuthProvider 收到 404 后清身份，受保护页面把用户送回登录页
@@ -52,10 +54,10 @@ describe('登录（选身份）', () => {
 describe('身份切换', () => {
   it('从学员切到机构管理者后，导航解锁并且能进用户页', async () => {
     const user = userEvent.setup()
-    renderAt('/login', 70001)
-    await user.click(await screen.findByRole('button', { name: /陆敏/ }))
+    renderAt('/login', 70008)
+    await user.click(await screen.findByRole('button', { name: /星辰-机构管理者/ }))
 
-    await screen.findByRole('heading', { name: /陆敏，这是你当前的授权面/ })
+    await screen.findByRole('heading', { name: /星辰-机构管理者，这是你当前的授权面/ })
 
     const nav = screen.getByRole('navigation', { name: '主导航' })
     await user.click(within(nav).getByRole('link', { name: /用户/ }))

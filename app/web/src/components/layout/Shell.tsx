@@ -1,6 +1,7 @@
 import { NavLink, Link } from 'react-router-dom'
 import type { ReactNode } from 'react'
 import { useAuth } from '@/auth/AuthContext'
+import { API_BASE, IS_MOCK } from '@/api/mode'
 import { PermissionBar } from '@/components/rbac/PermissionBar'
 import { Badge, Button } from '@/components/ui/primitives'
 import { scopeLabel } from '@/constants/roles'
@@ -155,10 +156,15 @@ export function Shell({ children }: { children: ReactNode }) {
       <div className="flex min-w-0 flex-col">
         <header className="sticky top-0 z-30 flex flex-wrap items-center justify-between gap-3 border-b border-rule bg-board/85 px-4 py-2.5 backdrop-blur-md lg:px-8">
           <div className="flex items-center gap-2 text-2xs text-chalk-faint">
-            <span className="inline-block h-1.5 w-1.5 rounded-full bg-jade animate-pulseSoft" />
-            <span>模拟数据 · MSW 拦截</span>
+            <span
+              className={cn(
+                'inline-block h-1.5 w-1.5 rounded-full',
+                IS_MOCK ? 'bg-jade animate-pulseSoft' : 'bg-yellow',
+              )}
+            />
+            <span>{IS_MOCK ? '模拟数据 · MSW 拦截' : '真实后端 · src/ FastAPI'}</span>
             <span className="hidden text-rule sm:inline">|</span>
-            <span className="hidden sm:inline">接口前缀 /api/v1</span>
+            <span className="hidden sm:inline">接口前缀 {API_BASE}</span>
           </div>
           <div className="flex items-center gap-3">
             {me ? (

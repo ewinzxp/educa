@@ -213,3 +213,105 @@ def test_revoke_missing_grant_returns_404(client, admin_headers) -> None:
     response = client.delete("/api/v1/users/70009/roles/999999", headers=admin_headers)
     assert response.status_code == 404
     assert response.json()["code"] == "GRANT_NOT_FOUND"
+
+
+def test_grant_response_is_isomorphic_with_detail_rows(client, admin_headers) -> None:
+    """授予的写响应必须与详情里的授予同构。
+
+    曾经只回 `grantId/roleCode/scopeType/scopeId` 四个字段，前端拿 `revokedAt`
+    时是 undefined 而非 null，把刚授出去的角色判成「已撤销」。
+    """
+    created = client.post(
+        "/api/v1/users/70010/roles",
+        headers=admin_headers,
+        json={"roleCode": "student", "scopeType": "self", "scopeId": 0},
+    )
+    assert created.status_code == 200
+    row = created.json()["data"]
+    assert row["revokedAt"] is None
+    assert row["roleName"] == "学员"
+    assert set(row) >= {
+        "grantId",
+        "roleCode",
+        "roleName",
+        "scopeType",
+        "scopeId",
+        "scopeName",
+        "grantedAt",
+        "grantedBy",
+        "grantedByName",
+        "revokedAt",
+        "revokeReason",
+    }
+    assert row["grantedByName"] == "平台超管"
+
+    detail = client.get("/api/v1/users/70010", headers=admin_headers).json()["data"]
+    same_row = next(item for item in detail["roles"] if item["grantId"] == row["grantId"])
+    assert set(same_row) == set(row)
+
+
+def test_list_exposes_org_and_role_display_fields(client, admin_headers) -> None:
+    """列表要能直接渲染机构/校区/角色，否则前端只能显示「机构 #1」或逐用户补查。"""
+    items = client.get("/api/v1/users?pageSize=100", headers=admin_headers).json()["data"]["list"]
+    by_id = {item["userId"]: item for item in items}
+
+    service = by_id[SERVICE_USER_ID]
+    assert service["institutionId"] == 1
+    assert service["institutionName"] == "星辰教育"
+    assert service["campusName"] == "望京校区"
+    assert service["roleCodes"] == ["service"]
+    assert service["roleNames"] == ["客服"]
+    assert service["scopeType"] == "campus"
+
+
+def test_list_grants_carry_scope_and_grantor_names(client, admin_headers) -> None:
+    """列表里的授予与详情同构：节点名与授予人一并解析，前端不必再补查。"""
+    items = client.get("/api/v1/users?pageSize=100", headers=admin_headers).json()["data"]["list"]
+    service = next(item for item in items if item["userId"] == SERVICE_USER_ID)
+    grant = next(g for g in service["roles"] if g["scopeType"] == "campus")
+    assert grant["scopeName"] == "望京校区"
+    assert grant["grantedByName"]
+
+
+def test_student_has_no_org_but_keeps_self_scope(client, admin_headers) -> None:
+    """学员无职员档案：机构/校区为 null，但角色与范围仍要给出。"""
+    detail = client.get(
+        f"/api/v1/users/{OTHER_STUDENT_USER_ID}", headers=admin_headers
+    ).json()["data"]
+    assert detail["institutionId"] is None
+    assert detail["institutionName"] is None
+    assert detail["campusId"] is None
+    assert detail["roleCodes"] == ["student"]
+    assert detail["scopeType"] == "self"
+
+
+def test_multi_institution_staff_follows_request_context(client, admin_headers) -> None:
+    """70002 在两家机构都有档案：返回的机构必须跟随 X-Institution-Id，不能随机取一行。"""
+    for institution_id, expected in ((1, "星辰教育"), (2, "辰光教育")):
+        detail = client.get(
+            f"/api/v1/users/{MANAGER_USER_ID}",
+            headers={**admin_headers, "X-Institution-Id": str(institution_id)},
+        ).json()["data"]
+        assert detail["institutionName"] == expected
+
+
+def test_detail_role_codes_exclude_revoked(client, admin_headers) -> None:
+    """70004 另有一条已撤销的 operations 授予：历史保留在 roles 里，但不算入 roleCodes。"""
+    detail = client.get(
+        f"/api/v1/users/{SERVICE_USER_ID}", headers=admin_headers
+    ).json()["data"]
+    assert len(detail["roles"]) >= 2
+    assert any(item["revokedAt"] is not None for item in detail["roles"])
+    assert detail["roleCodes"] == ["service"]
+
+
+def test_detail_grants_resolve_scope_and_grantor_names(client, admin_headers) -> None:
+    """授予记录要能显示「哪个校区」「谁授的」，否则页面只能显示 #1 / #70001。"""
+    detail = client.get(
+        f"/api/v1/users/{SERVICE_USER_ID}", headers=admin_headers
+    ).json()["data"]
+    active = [g for g in detail["roles"] if g["revokedAt"] is None]
+    assert active, "70004 应有一条生效授予"
+    campus_grant = next(g for g in active if g["scopeType"] == "campus")
+    assert campus_grant["scopeName"] == "望京校区"
+    assert campus_grant["grantedByName"], "授予人昵称应被反查出来"

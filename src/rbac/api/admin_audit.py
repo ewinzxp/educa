@@ -15,7 +15,7 @@ from core.errors import bad_request
 from core.pagination import PageParams, page_params
 from core.response import ok, page
 from core.timeutil import parse_datetime
-from db.models import SysAuthAuditLog
+from db.models import SysAuthAuditLog, SysUser
 from db.session import get_session
 
 from .. import serializers
@@ -72,9 +72,18 @@ def list_audit_logs(
             .limit(page_ctx.limit)
         ).scalars()
     )
+    user_ids = sorted({int(row.user_id) for row in rows if row.user_id is not None})
+    names: dict[int, str] = {}
+    if user_ids:
+        names = {
+            int(row[0]): str(row[1])
+            for row in session.execute(
+                select(SysUser.id, SysUser.nickname).where(SysUser.id.in_(user_ids))
+            ).all()
+        }
     return ok(
         page(
-            [serializers.audit_row(row) for row in rows],
+            [serializers.audit_row(row, names.get(int(row.user_id)) if row.user_id else None) for row in rows],
             page_ctx.page_no,
             page_ctx.page_size,
             total,

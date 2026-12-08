@@ -20,20 +20,12 @@ import {
   type DbRole,
   type DbUser,
 } from './db'
-import { PERMISSION_BY_CODE, PERMISSION_BY_NO, PERMISSIONS, GROUP_META, GROUPS } from '@/constants/permissions'
+import { PERMISSION_BY_CODE, PERMISSION_BY_NO, PERMISSIONS, GROUPS } from '@/constants/permissions'
 import { SCOPES, scopeRank } from '@/constants/roles'
 import { ORG_TREE } from '@/constants/org'
 import { REVOKE_SENTINEL } from '@/types'
-import type {
-  AuditLog,
-  MePermissions,
-  PermissionNo,
-  Role,
-  ScopeType,
-  User,
-  UserRoleGrant,
-  UserStatus,
-} from '@/types'
+import type { WireAuditLog, WireGrant, WireMe, WireRole, WireUser } from '@/api/wire'
+import type { ScopeType, UserStatus } from '@/types'
 
 /**
  * MSW handlers —— 15 个管理端点的可执行契约。
@@ -175,47 +167,58 @@ function isResponse(x: Ctx | Response): x is Response {
 
 /* ───────────────────────── 序列化 ───────────────────────── */
 
-function toRole(r: DbRole): Role {
+/**
+ * Mock 的响应必须是**后端 wire 形状**，不是页面领域模型。
+ * `api.ts` 里有一层 wire → 领域模型的转换；如果 mock 直接吐领域模型，
+ * 那 mock 模式与真实模式走的就不是同一条代码路径，联调时会漏掉字段差异。
+ */
+function toRole(r: DbRole): WireRole {
   return {
     roleId: r.roleId,
     roleCode: r.roleCode,
     roleName: r.roleName,
-    description: r.description,
     scopeType: r.scopeType,
     maxScopeType: r.maxScopeType,
     builtin: r.builtin,
     enabled: r.enabled,
+    remark: r.description,
     grantCount: grantCountOf(r.roleCode),
-    permissions: [...r.permissions],
-    createdAt: r.createdAt,
+    permissions: [...r.permissions]
+      .sort()
+      .map((no) => ({ permissionNo: no, permissionCode: PERMISSION_BY_NO[no]?.code ?? '' })),
+    permissionCount: r.permissions.length,
   }
 }
 
-function toUser(u: DbUser): User {
+function toUser(u: DbUser): WireUser {
   const codes = [...new Set(effectiveGrantsOf(u.userId).map((g) => g.roleCode))]
+  const widest = codes
+    .map((c) => roleByCode(c)?.scopeType)
+    .filter((s): s is ScopeType => Boolean(s))
+    .sort((a, b) => scopeRank(b) - scopeRank(a))[0]
   return {
     userId: u.userId,
     nickname: u.nickname,
-    phone: u.phone,
+    realName: null,
+    mobile: u.phone,
     email: u.email,
-    status: u.status,
+    gender: null,
+    enabled: u.status === 'active',
     institutionId: u.institutionId,
     institutionName: institutionName(u.institutionId),
     campusId: u.campusId,
     campusName: u.campusId ? campusName(u.campusId) : null,
+    createdAt: u.createdAt,
     roleCodes: codes,
     roleNames: codes.map((c) => roleByCode(c)?.roleName ?? c),
-    scopeType: scopeOf(u.userId),
-    lastLoginAt: u.lastLoginAt,
-    createdAt: u.createdAt,
+    scopeType: widest ?? null,
   }
 }
 
-function toGrant(g: DbGrant): UserRoleGrant {
+function toGrant(g: DbGrant): WireGrant {
   const role = roleByCode(g.roleCode)
   return {
     grantId: g.grantId,
-    userId: g.userId,
     roleCode: g.roleCode,
     roleName: role?.roleName ?? g.roleCode,
     scopeType: g.scopeType,
@@ -225,23 +228,32 @@ function toGrant(g: DbGrant): UserRoleGrant {
         ? campusName(g.scopeId)
         : g.scopeType === 'institution'
           ? institutionName(g.scopeId)
-          : g.scopeType === 'all'
-            ? '全平台'
-            : '本人',
+          : null,
+    grantedAt: g.grantedAt,
     grantedBy: g.grantedBy,
     grantedByName: g.grantedBy ? (userById(g.grantedBy)?.nickname ?? null) : null,
-    grantedAt: g.grantedAt,
     revokedAt: g.revokedAt === REVOKE_SENTINEL ? null : g.revokedAt,
     revokeReason: g.revokeReason,
-    active: g.revokedAt === REVOKE_SENTINEL,
   }
 }
 
-function toAudit(a: DbAudit): AuditLog {
+function toAudit(a: DbAudit): WireAuditLog {
   return {
-    ...a,
+    auditId: a.id,
+    userId: a.userId,
     userName: a.userId ? (userById(a.userId)?.nickname ?? null) : null,
     institutionId: a.userId ? (userById(a.userId)?.institutionId ?? null) : null,
+    requestId: a.requestId,
+    httpMethod: a.httpMethod,
+    pathTemplate: a.pathTemplate,
+    requiredPermission: a.requiredPermission
+      ? (PERMISSION_BY_NO[a.requiredPermission]?.code ?? a.requiredPermission)
+      : null,
+    result: a.result,
+    denyType: a.denyType,
+    detail: a.detail,
+    clientIp: a.clientIp,
+    createdAt: a.createdAt,
   }
 }
 
@@ -271,8 +283,9 @@ export const handlers = [
 
     const all = getDb().grants.filter((x) => x.userId === target.userId)
     return ok({
+      userId: target.userId,
       active: all.filter((x) => x.revokedAt === REVOKE_SENTINEL).map(toGrant),
-      history: all.filter((x) => x.revokedAt !== REVOKE_SENTINEL).map(toGrant),
+      revoked: all.filter((x) => x.revokedAt !== REVOKE_SENTINEL).map(toGrant),
     })
   }),
 
@@ -372,7 +385,7 @@ export const handlers = [
 
     grant.revokedAt = now()
     grant.revokeReason = '后台撤销'
-    return ok(toGrant(grant))
+    return ok({ grantId: grant.grantId, revokedAt: grant.revokedAt })
   }),
 
   /* ── 用户状态 ── */
@@ -387,10 +400,12 @@ export const handlers = [
     }
 
     const b = await body(request)
-    const status = String(b.status ?? '') as UserStatus
-    if (status !== 'active' && status !== 'disabled') {
-      return fail(422, 'VALIDATION_ERROR', 'status 只能是 active 或 disabled')
+    // 后端入参是 `enabled: boolean`，不是 status 枚举
+    const enabled = b.enabled
+    if (typeof enabled !== 'boolean') {
+      return fail(422, 'VALIDATION_ERROR', 'enabled 必须是布尔值')
     }
+    const status: UserStatus = enabled ? 'active' : 'disabled'
 
     if (status === 'disabled') {
       const isAdmin = activeGrantsOf(target.userId).some((x) => x.roleCode === 'platform_admin')
@@ -400,7 +415,7 @@ export const handlers = [
     }
 
     target.status = status
-    return ok(toUser(target))
+    return ok({ userId: target.userId, enabled: target.status === 'active' })
   }),
 
   /* ── 用户 ── */
@@ -410,7 +425,8 @@ export const handlers = [
 
     const req = search(request)
     const kw = (req.url.searchParams.get('keyword') ?? '').trim().toLowerCase()
-    const status = req.url.searchParams.get('status')
+    // 后端筛选用的是布尔 enabled，不是 status 枚举
+    const enabledParam = req.url.searchParams.get('enabled')
     const roleCode = req.url.searchParams.get('roleCode')
     const institutionId = req.url.searchParams.get('institutionId')
 
@@ -420,7 +436,7 @@ export const handlers = [
         const hay = `${u.nickname}${u.phone ?? ''}${u.email ?? ''}`.toLowerCase()
         if (!hay.includes(kw)) return false
       }
-      if (status && u.status !== status) return false
+      if (enabledParam !== null && String(u.status === 'active') !== enabledParam) return false
       if (institutionId && String(u.institutionId) !== institutionId) return false
       if (roleCode && !effectiveGrantsOf(u.userId).some((x) => x.roleCode === roleCode)) return false
       return true
@@ -442,11 +458,8 @@ export const handlers = [
     }
 
     const all = getDb().grants.filter((x) => x.userId === target.userId)
-    return ok({
-      ...toUser(target),
-      activeGrants: all.filter((x) => x.revokedAt === REVOKE_SENTINEL).map(toGrant),
-      grantHistory: all.filter((x) => x.revokedAt !== REVOKE_SENTINEL).map(toGrant),
-    })
+    // 后端详情返回**全部**授予（含已撤销），前端按 revokedAt 分成 active / history。
+    return ok({ ...toUser(target), roles: all.map(toGrant) })
   }),
 
   http.post(`${API}/users`, async ({ request }) => {
@@ -455,7 +468,8 @@ export const handlers = [
 
     const b = await body(request)
     const nickname = String(b.nickname ?? '').trim()
-    const phone = b.phone ? String(b.phone).trim() : ''
+    // 后端入参叫 mobile（sys_user.mobile），前端领域模型叫 phone，转换在 api.ts
+    const phone = b.mobile ? String(b.mobile).trim() : ''
     const email = b.email ? String(b.email).trim() : ''
     const institutionId = Number(b.institutionId ?? g.user.institutionId)
     const campusId = b.campusId ? Number(b.campusId) : null
@@ -516,7 +530,11 @@ export const handlers = [
     }
     db.grants.push(grant)
 
-    return ok({ ...toUser(user), initialGrant: toGrant(grant) })
+    return ok({
+      userId: user.userId,
+      nickname: user.nickname,
+      roles: [{ roleCode: 'student', scopeType: 'self', scopeId: 0 }],
+    })
   }),
 
   /* ── 角色权限 ── */
@@ -547,13 +565,18 @@ export const handlers = [
       return fail(400, 'INVALID_PERMISSION_CODE', `未知权限码：${unknown.join('、')}`)
     }
 
-    const next = new Set(codes.map((c) => PERMISSION_BY_CODE[c].no as PermissionNo))
+    const next = new Set(codes.map((c) => PERMISSION_BY_CODE[c].no))
     const prev = new Set(role.permissions)
+    // 后端回的是**权限码**（added_codes），不是编号；转换在前端 api.ts 完成
     const added = [...next].filter((n) => !prev.has(n)).sort()
     const removed = [...prev].filter((n) => !next.has(n)).sort()
 
     role.permissions = [...next].sort()
-    return ok({ added, removed, total: role.permissions.length })
+    return ok({
+      added: added.map((n) => PERMISSION_BY_NO[n].code),
+      removed: removed.map((n) => PERMISSION_BY_NO[n].code),
+      total: role.permissions.length,
+    })
   }),
 
   http.get(`${API}/roles/:roleId`, ({ request, params }) => {
@@ -663,27 +686,25 @@ export const handlers = [
     const g = guard(request, 'P052')
     if (isResponse(g)) return g
 
-    const req = search(request)
-    const group = req.url.searchParams.get('group')
-    const domain = req.url.searchParams.get('domain')
-    const kw = (req.url.searchParams.get('keyword') ?? '').trim().toLowerCase()
-
-    const rows = PERMISSIONS.filter((p) => {
-      if (group && p.group !== group) return false
-      if (domain && p.domain !== domain) return false
-      if (kw && !`${p.no}${p.code}${p.name}`.toLowerCase().includes(kw)) return false
-      return true
-    })
-
+    // 后端目录是一次性全量、按域分组，没有分页与筛选参数；筛选在前端本地做。
     return ok({
-      ...paginate(rows, req),
       total: PERMISSIONS.length,
-      filtered: rows.length,
-      groups: GROUPS.map((key) => ({
-        key,
-        ...GROUP_META[key],
-        permissions: PERMISSIONS.filter((p) => p.group === key),
-      })),
+      domains: GROUPS.map((key) => ({
+        domain: key,
+        permissions: PERMISSIONS.filter((p) => p.group === key).map((p) => ({
+          permissionNo: p.no,
+          permissionCode: p.code,
+          permissionName: p.name,
+          domain: p.domain,
+          resource: p.resource,
+          action: p.action,
+          anonymous: p.flags.anonymous,
+          self: p.flags.self,
+          scope: p.flags.scope,
+          admin: p.flags.admin,
+          enabled: true,
+        })),
+      })).filter((group) => group.permissions.length > 0),
     })
   }),
 
@@ -692,18 +713,33 @@ export const handlers = [
     const g = guard(request, null)
     if (isResponse(g)) return g
 
-    const data: MePermissions = {
+    const data: WireMe = {
       userId: g.user.userId,
       nickname: g.user.nickname,
       institutionId: g.user.institutionId,
       institutionName: institutionName(g.user.institutionId),
-      campusId: g.user.campusId,
       campusName: g.user.campusId ? campusName(g.user.campusId) : null,
+      institutionContexts: ORG_TREE.filter((i) => i.institutionId === g.user.institutionId).map(
+        (i) => ({
+          institutionId: i.institutionId,
+          institutionName: i.name,
+          active: true,
+        }),
+      ),
       roleCodes: [...new Set(effectiveGrantsOf(g.user.userId).map((x) => x.roleCode))],
-      roleNames: [...new Set(effectiveGrantsOf(g.user.userId).map((x) => roleByCode(x.roleCode)?.roleName ?? x.roleCode))],
+      roleNames: [
+        ...new Set(
+          effectiveGrantsOf(g.user.userId).map((x) => roleByCode(x.roleCode)?.roleName ?? x.roleCode),
+        ),
+      ],
+      roles: effectiveGrantsOf(g.user.userId).map(toGrant),
+      permissions: [...g.perms].sort().map((no) => PERMISSION_BY_NO[no]?.code ?? no),
+      permissionNos: [...g.perms].sort(),
+      anonymousPermissions: anonymousPermissions()
+        .map((no) => PERMISSION_BY_NO[no]?.code ?? no)
+        .sort(),
+      anonymousPermissionNos: [...anonymousPermissions()].sort(),
       scopeType: g.scope,
-      permissions: [...g.perms].sort() as PermissionNo[],
-      anonymousPermissions: anonymousPermissions() as PermissionNo[],
     }
     return ok(data)
   }),
@@ -716,18 +752,16 @@ export const handlers = [
     const req = search(request)
     const userId = req.url.searchParams.get('userId')
     const result = req.url.searchParams.get('result')
-    const denyType = req.url.searchParams.get('denyType')
-    const kw = (req.url.searchParams.get('keyword') ?? '').trim().toLowerCase()
+    // 后端只支持「用户 / 结果 / 时间闭区间」，没有 denyType 与关键词参数
+    const from = req.url.searchParams.get('from')
+    const to = req.url.searchParams.get('to')
 
     const rows = getDb()
       .audits.filter((a) => {
         if (userId && String(a.userId) !== userId) return false
         if (result && a.result !== result) return false
-        if (denyType && a.denyType !== denyType) return false
-        if (kw) {
-          const hay = `${a.pathTemplate}${a.requiredPermission ?? ''}${a.detail ?? ''}`.toLowerCase()
-          if (!hay.includes(kw)) return false
-        }
+        if (from && a.createdAt < from) return false
+        if (to && a.createdAt > to) return false
         return true
       })
       .map(toAudit)

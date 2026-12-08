@@ -91,7 +91,10 @@ export function LoginPage() {
       <section className="px-6 py-8 lg:px-12 lg:py-14">
         <div className="flex items-baseline justify-between">
           <h2 className="text-sm text-chalk">以哪个身份进入</h2>
-          <span className="text-2xs text-chalk-faint">8 个预置角色中的 6 个</span>
+          <span className="text-2xs text-chalk-faint">
+            {DEMO_IDENTITIES.length} 个种子账号 ·{' '}
+            {new Set(DEMO_IDENTITIES.map((d) => d.role).filter((r) => r !== '—')).size} 种角色
+          </span>
         </div>
 
         <ul className="mt-4 divide-y divide-[rgba(232,235,227,0.07)] border-y border-rule">
@@ -157,8 +160,8 @@ export function LoginPage() {
         </div>
 
         <p className="mt-6 max-w-[52ch] text-2xs leading-relaxed text-chalk-faint">
-          提示：用 70002（客服）进入后点左侧「用户」，会看到真实的 403 呈现；
-          用 70001（学员）也一样。这不是被隐藏的菜单——隐藏演示不了授权。
+          提示：用 70004（客服）进入后点左侧「用户」，会看到真实的 403 呈现；
+          用 70008（学员）也一样。这不是被隐藏的菜单——隐藏演示不了授权。
         </p>
       </section>
     </div>

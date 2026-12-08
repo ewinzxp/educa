@@ -206,3 +206,25 @@ def test_role_list_filter(client, admin_headers) -> None:
     data = response.json()["data"]
     assert data["total"] == 1
     assert data["list"][0]["roleCode"] == "service"
+
+
+def test_list_rows_carry_permissions(client, admin_headers) -> None:
+    """角色列表要带权限点：前端矩阵（8 角色 × 54 点）靠它渲染，缺了就得逐角色查详情。"""
+    items = client.get("/api/v1/roles?pageSize=100", headers=admin_headers).json()["data"]["list"]
+    by_code = {item["roleCode"]: item for item in items}
+    assert by_code["platform_admin"]["permissionCount"] == 54
+    assert by_code["student"]["permissionCount"] == 32
+    assert {"permissionNo", "permissionCode"} <= set(by_code["student"]["permissions"][0])
+
+
+def test_created_role_returns_full_row(client, admin_headers) -> None:
+    """创建响应与列表同构，前端不需要为它维护另一套字段解读。"""
+    created = client.post(
+        "/api/v1/roles",
+        headers=admin_headers,
+        json={"roleCode": "row_shape", "roleName": "行形态", "scopeType": "self"},
+    ).json()["data"]
+    assert created["permissions"] == []
+    assert created["permissionCount"] == 0
+    assert created["grantCount"] == 0
+    assert "remark" in created and "builtin" in created

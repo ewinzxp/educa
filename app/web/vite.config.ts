@@ -11,10 +11,11 @@ export default defineConfig({
   },
   server: {
     port: 5173,
-    // 真实后端就绪后，把 /api 代理到 FastAPI 即可脱离 MSW
+    // 真实后端：src/ 的 FastAPI 默认监听 8001（旧 app/ 用 8000，两者可并存）。
+    // 走代理而不是直连跨域，前端就不需要后端开 CORS，也不必在代码里写死域名。
     proxy: {
       '/api': {
-        target: 'http://127.0.0.1:8000',
+        target: process.env.VITE_PROXY_TARGET ?? 'http://127.0.0.1:8001',
         changeOrigin: true,
       },
     },

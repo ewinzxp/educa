@@ -5,7 +5,7 @@ import { renderAt } from '@/test/utils'
 
 describe('角色详情：权限矩阵', () => {
   it('展示角色的 54 点刻度、默认范围与上限', async () => {
-    renderAt('/roles/1', 70004)
+    renderAt('/roles/1', 70001)
 
     expect(await screen.findByRole('heading', { name: '学员', level: 1 })).toBeInTheDocument()
     expect(screen.getByText(/32\/54 权限点/)).toBeInTheDocument()
@@ -15,7 +15,7 @@ describe('角色详情：权限矩阵', () => {
 
   it('勾选未持有的权限点后出现差集提示，保存后生效', async () => {
     const user = userEvent.setup()
-    renderAt('/roles/1', 70004)
+    renderAt('/roles/1', 70001)
     await screen.findByRole('heading', { name: '学员', level: 1 })
 
     const p001 = screen.getByRole('button', { name: /课程系列读取/ })
@@ -32,7 +32,7 @@ describe('角色详情：权限矩阵', () => {
 
   it('取消勾选已持有的权限点，保存后移除', async () => {
     const user = userEvent.setup()
-    renderAt('/roles/1', 70004)
+    renderAt('/roles/1', 70001)
     await screen.findByRole('heading', { name: '学员', level: 1 })
 
     await user.click(screen.getByRole('button', { name: /个人资料/ }))
@@ -43,7 +43,7 @@ describe('角色详情：权限矩阵', () => {
 
   it('分组全选会一次勾上该组全部权限点', async () => {
     const user = userEvent.setup()
-    renderAt('/roles/1', 70004)
+    renderAt('/roles/1', 70001)
     await screen.findByRole('heading', { name: '学员', level: 1 })
 
     // P0 组共 3 个，学员一个都没有
@@ -54,7 +54,7 @@ describe('角色详情：权限矩阵', () => {
   })
 
   it('平台超管的矩阵只读，并说明原因', async () => {
-    renderAt('/roles/8', 70004)
+    renderAt('/roles/8', 70001)
     await screen.findByRole('heading', { name: '平台超管', level: 1 })
 
     expect(screen.getByText(/平台超管的权限集不可通过接口改写/)).toBeInTheDocument()
@@ -63,7 +63,7 @@ describe('角色详情：权限矩阵', () => {
   })
 
   it('自己所属的角色只读，避免变相自我提权', async () => {
-    renderAt('/roles/7', 70003)
+    renderAt('/roles/7', 70002)
     await screen.findByRole('heading', { name: '机构管理者', level: 1 })
 
     expect(screen.getByText(/变相自我提权/)).toBeInTheDocument()
@@ -71,7 +71,7 @@ describe('角色详情：权限矩阵', () => {
   })
 
   it('全局对照表包含 8 个角色 × 54 列', async () => {
-    renderAt('/roles/1', 70004)
+    renderAt('/roles/1', 70001)
     await screen.findByRole('heading', { name: '学员', level: 1 })
 
     const matrix = document.querySelector('table.mx') as HTMLTableElement
@@ -83,7 +83,7 @@ describe('角色详情：权限矩阵', () => {
 
   it('编辑角色可改名，保存后标题变化', async () => {
     const user = userEvent.setup()
-    renderAt('/roles/1', 70004)
+    renderAt('/roles/1', 70001)
     await screen.findByRole('heading', { name: '学员', level: 1 })
 
     await user.click(screen.getByRole('button', { name: '编辑角色' }))
@@ -99,21 +99,22 @@ describe('角色详情：权限矩阵', () => {
 
 describe('角色列表与新建', () => {
   it('列出 8 个内置角色，并显示权限点数与授权人数', async () => {
-    renderAt('/roles', 70004)
+    renderAt('/roles', 70001)
     const table = await screen.findByRole('table')
 
     expect(within(table).getAllByRole('row')).toHaveLength(9) // 表头 + 8 个内置角色
     expect(within(table).getAllByText('内置')).toHaveLength(8)
     expect(within(table).getByText('platform_admin')).toBeInTheDocument()
-    // 权限点数与授权人数是两列，学员 32 点、5 人持有
+    // 权限点数与授权人数是两列：学员 32 点，3 人持有 —— 70008 / 70009，
+    // 外加 mock 独有的停用对照账号 70103（真实库里只有前两人）
     const studentRow = within(table).getByText('student').closest('tr') as HTMLElement
     expect(within(studentRow).getByText('32')).toBeInTheDocument()
-    expect(within(studentRow).getByText('5')).toBeInTheDocument()
+    expect(within(studentRow).getByText('3')).toBeInTheDocument()
   })
 
   it('新建角色：最宽可授予范围只列出不低于默认范围的档位', async () => {
     const user = userEvent.setup()
-    renderAt('/roles', 70004)
+    renderAt('/roles', 70001)
     await screen.findByRole('table')
 
     await user.click(screen.getByRole('button', { name: '新建角色' }))
@@ -132,7 +133,7 @@ describe('角色列表与新建', () => {
 
   it('新建角色编码重复 → 409 ROLE_CODE_EXISTS 留在弹窗内，不静默失败', async () => {
     const user = userEvent.setup()
-    renderAt('/roles', 70004)
+    renderAt('/roles', 70001)
     await screen.findByRole('table')
 
     await user.click(screen.getByRole('button', { name: '新建角色' }))
@@ -147,7 +148,7 @@ describe('角色列表与新建', () => {
 
   it('新建角色成功：提示权限集为空，并出现在列表里', async () => {
     const user = userEvent.setup()
-    renderAt('/roles', 70004)
+    renderAt('/roles', 70001)
     await screen.findByRole('table')
 
     await user.click(screen.getByRole('button', { name: '新建角色' }))

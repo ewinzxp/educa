@@ -18,7 +18,7 @@ import { ApiError } from '@/api/client'
 import { getUser, grantRole, listRoles, revokeRole, updateUserStatus } from '@/api/api'
 import { SCOPE_META, scopeLabel, scopeRank } from '@/constants/roles'
 import { ORG_TREE } from '@/constants/org'
-import { dateTime, relative } from '@/lib/format'
+import { dateTime } from '@/lib/format'
 import { useAsync } from '@/lib/useAsync'
 import type { ScopeType, UserRoleGrant } from '@/types'
 
@@ -190,8 +190,7 @@ export function UserDetailPage() {
                 { k: '邮箱', v: target.email ?? '—' },
                 { k: '机构', v: target.institutionName },
                 { k: '校区', v: target.campusName ?? '—' },
-                { k: '数据范围', v: scopeLabel(target.scopeType) },
-                { k: '最近登录', v: relative(target.lastLoginAt) },
+                { k: '数据范围', v: target.scopeType ? scopeLabel(target.scopeType) : '无生效授予' },
                 { k: '创建时间', v: dateTime(target.createdAt) },
                 { k: '启用状态', v: target.status === 'active' ? '启用' : '停用' },
               ]}
@@ -244,7 +243,7 @@ export function UserDetailPage() {
                       <td className="text-xs text-chalk-dim">{g.scopeName}</td>
                       <td className="text-xs text-chalk-faint">{g.grantedByName ?? '系统'}</td>
                       <td className="tabular text-2xs text-chalk-faint">{dateTime(g.grantedAt)}</td>
-                      <td className="text-right">
+                      <td className="text-right whitespace-nowrap">
                         {has('P049') ? (
                           <Button
                             size="sm"

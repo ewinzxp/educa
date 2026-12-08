@@ -5,7 +5,7 @@ import { renderAt } from '@/test/utils'
 
 describe('鉴权审计页', () => {
   it('渲染记录，并标出端点与所需权限点', async () => {
-    renderAt('/audit', 70004)
+    renderAt('/audit', 70001)
     const table = await screen.findByRole('table')
 
     expect(within(table).getAllByRole('row').length).toBeGreaterThan(1)
@@ -15,7 +15,7 @@ describe('鉴权审计页', () => {
 
   it('按结果筛选为「拒绝」后，表内不再出现放行', async () => {
     const user = userEvent.setup()
-    renderAt('/audit', 70004)
+    renderAt('/audit', 70001)
     const table = await screen.findByRole('table')
 
     await user.selectOptions(screen.getByLabelText('按结果筛选'), 'deny')
@@ -28,10 +28,10 @@ describe('鉴权审计页', () => {
 
   it('按用户 ID 筛选能定位到零角色账号的拒绝', async () => {
     const user = userEvent.setup()
-    renderAt('/audit', 70004)
+    renderAt('/audit', 70001)
     await screen.findByRole('table')
 
-    await user.type(screen.getByLabelText('按用户 ID 筛选'), '70015')
+    await user.type(screen.getByLabelText('按用户 ID 筛选'), '70010')
 
     // 逐字输入过程中间态（userId=7 / 70 / 700 …）会短暂命中空结果、表格被空状态替换，
     // 因此不能在输入前持有 <table> 节点，必须在断言时重新获取。
@@ -46,36 +46,38 @@ describe('鉴权审计页', () => {
     )
   })
 
-  it('按拒绝类型筛选为 no_role', async () => {
+  it('按时间区间筛选：起始日期晚于全部记录时为空态', async () => {
     const user = userEvent.setup()
-    renderAt('/audit', 70004)
-    const table = await screen.findByRole('table')
+    renderAt('/audit', 70001)
+    await screen.findByRole('table')
 
-    await user.selectOptions(screen.getByLabelText('按拒绝类型筛选'), 'no_role')
+    // 后端支持 from/to 闭区间；选一个未来日期，必然筛掉全部记录
+    await user.type(screen.getByLabelText('起始日期'), '2099-01-01')
 
     await waitFor(() => {
-      const rows = within(table).getAllByRole('row').slice(1)
-      expect(rows.length).toBeGreaterThan(0)
-      expect(within(table).getAllByText('无生效角色').length).toBe(rows.length)
+      expect(screen.queryByRole('table')).not.toBeInTheDocument()
+      expect(screen.getByText('没有符合条件的审计记录')).toBeInTheDocument()
     })
   })
 
-  it('关键词能搜到权限码', async () => {
+  it('清除筛选后恢复全量', async () => {
     const user = userEvent.setup()
-    renderAt('/audit', 70004)
-    const table = await screen.findByRole('table')
+    renderAt('/audit', 70001)
+    await screen.findByRole('table')
 
-    await user.type(screen.getByLabelText('搜索路径或详情'), 'update_permissions')
+    await user.selectOptions(screen.getByLabelText('按结果筛选'), 'deny')
+    await waitFor(() => expect(within(screen.getByRole('table')).queryAllByText('放行')).toHaveLength(0))
 
+    await user.click(screen.getByRole('button', { name: '清除' }))
     await waitFor(() => {
-      expect(within(table).getAllByText(/roles\/:id\/permissions/).length).toBeGreaterThan(0)
+      expect(screen.getByLabelText('按结果筛选')).toHaveValue('')
     })
   })
 })
 
 describe('权限点目录页', () => {
   it('默认返回 54 条，并显示分组统计 3/32/10/9', async () => {
-    renderAt('/permissions', 70004)
+    renderAt('/permissions', 70001)
 
     expect(await screen.findByText(/显示 54 \/ 54/)).toBeInTheDocument()
     expect(screen.getByText('P001–P003')).toBeInTheDocument()
@@ -85,7 +87,7 @@ describe('权限点目录页', () => {
 
   it('点分组卡只显示该组，再点一次取消', async () => {
     const user = userEvent.setup()
-    renderAt('/permissions', 70004)
+    renderAt('/permissions', 70001)
     await screen.findByText(/显示 54 \/ 54/)
 
     await user.click(screen.getByRole('button', { name: /P3 · 管理域/ }))
@@ -97,7 +99,7 @@ describe('权限点目录页', () => {
 
   it('搜索编号能定位单条', async () => {
     const user = userEvent.setup()
-    renderAt('/permissions', 70004)
+    renderAt('/permissions', 70001)
     await screen.findByText(/显示 54 \/ 54/)
 
     await user.type(screen.getByLabelText('搜索权限点'), 'P047')
@@ -108,7 +110,7 @@ describe('权限点目录页', () => {
 
   it('标记位如实呈现：P001 为匿名，P047 为管理', async () => {
     const user = userEvent.setup()
-    renderAt('/permissions', 70004)
+    renderAt('/permissions', 70001)
     await screen.findByText(/显示 54 \/ 54/)
 
     await user.type(screen.getByLabelText('搜索权限点'), 'P001')
@@ -119,7 +121,7 @@ describe('权限点目录页', () => {
 
 describe('权限刻度条', () => {
   it('学员身份下显示 32/54，并渲染 54 格', async () => {
-    renderAt('/me', 70001)
+    renderAt('/me', 70008)
     await screen.findByRole('heading', { name: '我现在的授权面' })
 
     const bars = await screen.findAllByRole('img', { name: /已授予 32 个权限点/ })
@@ -127,7 +129,7 @@ describe('权限刻度条', () => {
   })
 
   it('零角色身份下显示 0/54，且提示 NO_ROLE_ASSIGNED 的后果', async () => {
-    renderAt('/me', 70015)
+    renderAt('/me', 70010)
     await screen.findByRole('heading', { name: '我现在的授权面' })
 
     expect(await screen.findByText(/没有任何生效角色/)).toBeInTheDocument()
@@ -135,7 +137,7 @@ describe('权限刻度条', () => {
   })
 
   it('「我的权限」不绑权限点，因此零角色也能打开', async () => {
-    renderAt('/me', 70015)
+    renderAt('/me', 70010)
     expect(await screen.findByRole('heading', { name: '我现在的授权面' })).toBeInTheDocument()
   })
 })

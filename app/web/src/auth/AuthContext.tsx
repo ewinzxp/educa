@@ -74,8 +74,9 @@ export function AuthProvider({ children }: { children: ReactNode }) {
     }
   }, [identity, nonce])
 
-  const permissionSet = useMemo(() => new Set(me?.permissions ?? []), [me])
-  const anonymousSet = useMemo(() => new Set(me?.anonymousPermissions ?? []), [me])
+  // 菜单与按钮以**编号**（P018）为键，后端同时给出编码与编号，这里取编号建集合。
+  const permissionSet = useMemo(() => new Set(me?.permissionNos ?? []), [me])
+  const anonymousSet = useMemo(() => new Set(me?.anonymousPermissionNos ?? []), [me])
 
   const has = useCallback(
     (no: PermissionNo) => permissionSet.has(no) || anonymousSet.has(no),

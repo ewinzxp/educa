@@ -1,4 +1,5 @@
 import type { ApiEnvelope } from '@/types'
+import { API_BASE } from './mode'
 
 /**
  * 传输层。三件事：
@@ -75,7 +76,7 @@ interface RequestOptions {
   identity?: Identity | null
 }
 
-const API_BASE = '/api/v1'
+const API_PREFIX = API_BASE
 
 function buildQuery(query?: RequestOptions['query']): string {
   if (!query) return ''
@@ -102,7 +103,7 @@ export async function request<T>(path: string, options: RequestOptions = {}): Pr
 
   let res: Response
   try {
-    res = await fetch(`${API_BASE}${path}${buildQuery(options.query)}`, {
+    res = await fetch(`${API_PREFIX}${path}${buildQuery(options.query)}`, {
       method: options.method ?? 'GET',
       headers,
       body: options.body === undefined ? undefined : JSON.stringify(options.body),

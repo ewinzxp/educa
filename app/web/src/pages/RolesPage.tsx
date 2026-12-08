@@ -148,7 +148,7 @@ export function RolesPage() {
                     <td>
                       {r.enabled ? <Badge tone="ok">启用</Badge> : <Badge tone="danger">停用</Badge>}
                     </td>
-                    <td className="text-right">
+                    <td className="text-right whitespace-nowrap">
                       <Button
                         size="sm"
                         variant="quiet"

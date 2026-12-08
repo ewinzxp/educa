@@ -65,7 +65,7 @@ PYTHONPATH=src src/.venv/Scripts/python.exe -m rbac.checks
 # 3) 起服务（默认 8001，可用 APP_PORT 覆盖）
 src/.venv/Scripts/python.exe -m uvicorn --app-dir src main:app --port 8001
 
-# 4) 测试（213 个用例）
+# 4) 测试（227 个用例）
 src/.venv/Scripts/python.exe -m pytest src/rbac/tests
 
 # 4b) 带覆盖率
@@ -119,7 +119,7 @@ src/
     ├── serializers.py   出参序列化（字段名 = 前后端契约）
     ├── checks.py        启动自检 + CLI
     ├── api/             15 个端点
-    └── tests/           213 个用例（每个用例一份独立库文件）
+    └── tests/           227 个用例（每个用例一份独立库文件）
 ```
 
 ## 鉴权怎么工作
@@ -199,7 +199,7 @@ MVP 阶段用 SQLite（`var/edu.db`），上线切 MySQL，靠 `EDU_DATABASE_URL
 
 ## 测试
 
-213 个用例，93% 语句覆盖率，明细见
+227 个用例，93% 语句覆盖率，明细见
 [`docs/test/backend/rbac-unit-test-report.md`](../docs/test/backend/rbac-unit-test-report.md)。
 
 **每个用例一份独立的数据库文件**（session 级建模板，用例级 `copyfile`），

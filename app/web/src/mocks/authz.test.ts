@@ -7,14 +7,14 @@ import { asUser, call } from '@/test/utils'
  */
 
 const P = {
-  admin: 70004,
-  manager: 70003,
-  service: 70002,
-  student: 70001,
-  operations: 70007,
-  noRole: 70015,
-  disabled: 70014,
-  otherInst: 70013,
+  admin: 70001,
+  manager: 70002,
+  service: 70004,
+  student: 70008,
+  operations: 70003,
+  noRole: 70010,
+  disabled: 70103,
+  otherInst: 70102,
 }
 
 describe('身份判定（PRD 5.8 第 1–2 步）', () => {
@@ -44,7 +44,7 @@ describe('身份判定（PRD 5.8 第 1–2 步）', () => {
 
   it('机构上下文不属于该用户 → 403 INVALID_INSTITUTION_CONTEXT', async () => {
     const r = await call('/me/permissions', {
-      headers: { ...asUser(P.manager), 'X-Institution-Id': '1002' },
+      headers: { ...asUser(P.manager), 'X-Institution-Id': '3' },
     })
     expect(r.status).toBe(403)
     expect(r.code).toBe('INVALID_INSTITUTION_CONTEXT')
@@ -91,14 +91,14 @@ describe('数据范围（404 语义）', () => {
     const r = await call('/users?pageSize=100', { headers: asUser(P.manager) })
     expect(r.status).toBe(200)
     const data = r.data as { total: number; list: { institutionId: number }[] }
-    expect(data.total).toBe(14)
-    expect(data.list.every((u) => u.institutionId === 1001)).toBe(true)
+    expect(data.total).toBe(9)
+    expect(data.list.every((u) => u.institutionId === 1)).toBe(true)
   })
 
   it('平台超管看得到全部机构', async () => {
     const r = await call('/users?pageSize=100', { headers: asUser(P.admin) })
     const data = r.data as { total: number }
-    expect(data.total).toBe(15)
+    expect(data.total).toBe(13)
   })
 
   it('客服没有 P047，用户列表一律 403；其 campus 范围作用于作业域而非用户域', async () => {
@@ -121,14 +121,14 @@ describe('数据范围（404 语义）', () => {
     const r = await call(`/users/${P.otherInst}`, { headers: asUser(P.admin) })
     expect(r.status).toBe(200)
     const data = r.data as { nickname: string; institutionId: number }
-    expect(data.institutionId).toBe(1002)
+    expect(data.institutionId).toBe(2)
   })
 
   it('运营（机构范围）也能列用户，但角色不同权限点不同', async () => {
     const r = await call('/users?pageSize=100', { headers: asUser(P.operations) })
     expect(r.status).toBe(200)
     const data = r.data as { total: number }
-    expect(data.total).toBe(14)
+    expect(data.total).toBe(9)
   })
 })
 
@@ -137,25 +137,26 @@ describe('授权变更（FR-IAM-06/07/10）', () => {
     const r = await call('/users', {
       method: 'POST',
       headers: asUser(P.manager),
-      body: { nickname: '测试新用户', phone: '13900000001' },
+      body: { nickname: '测试新用户', mobile: '13900000001' },
     })
     expect(r.status).toBe(200)
+    // 后端只回 { userId, nickname, roles[] }，整行由前端 reload 列表补全
     const data = r.data as {
       userId: number
-      roleCodes: string[]
-      initialGrant: { roleCode: string; scopeType: string }
+      nickname: string
+      roles: { roleCode: string; scopeType: string; scopeId: number }[]
     }
-    expect(data.userId).toBe(70016)
-    expect(data.roleCodes).toEqual(['student'])
-    expect(data.initialGrant.roleCode).toBe('student')
-    expect(data.initialGrant.scopeType).toBe('self')
+    expect(data.userId).toBe(70104)
+    expect(data.roles).toHaveLength(1)
+    expect(data.roles[0].roleCode).toBe('student')
+    expect(data.roles[0].scopeType).toBe('self')
   })
 
   it('手机号重复 → 409 USER_CONTACT_EXISTS', async () => {
     const r = await call('/users', {
       method: 'POST',
       headers: asUser(P.manager),
-      body: { nickname: '重复号', phone: '13800000001' },
+      body: { nickname: '重复号', mobile: '13800000001' },
     })
     expect(r.status).toBe(409)
     expect(r.code).toBe('USER_CONTACT_EXISTS')
@@ -175,7 +176,7 @@ describe('授权变更（FR-IAM-06/07/10）', () => {
     const r = await call('/users', {
       method: 'POST',
       headers: asUser(P.manager),
-      body: { nickname: '跨机构', phone: '13900000002', institutionId: 1002 },
+      body: { nickname: '跨机构', mobile: '13900000002', institutionId: 2 },
     })
     expect(r.status).toBe(404)
     expect(r.code).toBe('DATA_SCOPE_DENIED')
@@ -193,37 +194,37 @@ describe('授权变更（FR-IAM-06/07/10）', () => {
 
   it('授予范围超过角色上限 → 400 ROLE_SCOPE_INVALID', async () => {
     // student 的 max_scope_type 是 self
-    const r = await call('/users/70010/roles', {
+    const r = await call('/users/70101/roles', {
       method: 'POST',
       headers: asUser(P.manager),
-      body: { roleCode: 'student', scopeType: 'campus', scopeId: 2002 },
+      body: { roleCode: 'student', scopeType: 'campus', scopeId: 2 },
     })
     expect(r.status).toBe(400)
     expect(r.code).toBe('ROLE_SCOPE_INVALID')
   })
 
   it('合法授予 → 200，并出现在生效授予里', async () => {
-    const created = await call('/users/70010/roles', {
+    const created = await call('/users/70005/roles', {
       method: 'POST',
       headers: asUser(P.manager),
-      body: { roleCode: 'service', scopeType: 'campus', scopeId: 2002 },
+      body: { roleCode: 'service', scopeType: 'campus', scopeId: 1 },
     })
     expect(created.status).toBe(200)
 
-    const list = await call('/users/70010/roles', { headers: asUser(P.manager) })
+    const list = await call('/users/70005/roles', { headers: asUser(P.manager) })
     const data = list.data as { active: { roleCode: string; scopeType: string }[] }
     expect(data.active.some((g) => g.roleCode === 'service' && g.scopeType === 'campus')).toBe(true)
   })
 
   it('重复授予同一角色与范围 → 409 GRANT_EXISTS', async () => {
-    const body = { roleCode: 'service', scopeType: 'campus', scopeId: 2001 }
-    const first = await call('/users/70001/roles', {
+    const body = { roleCode: 'service', scopeType: 'campus', scopeId: 1 }
+    const first = await call('/users/70006/roles', {
       method: 'POST',
       headers: asUser(P.manager),
       body,
     })
     expect(first.status).toBe(200)
-    const second = await call('/users/70001/roles', {
+    const second = await call('/users/70006/roles', {
       method: 'POST',
       headers: asUser(P.manager),
       body,
@@ -233,24 +234,24 @@ describe('授权变更（FR-IAM-06/07/10）', () => {
   })
 
   it('撤销写时间戳不删行：记录进入历史授予', async () => {
-    const created = await call('/users/70001/roles', {
+    const created = await call('/users/70103/roles', {
       method: 'POST',
       headers: asUser(P.manager),
       body: { roleCode: 'teacher', scopeType: 'self', scopeId: 0 },
     })
     const grant = created.data as { grantId: number }
 
-    const revoked = await call(`/users/70001/roles/${grant.grantId}`, {
+    const revoked = await call(`/users/70103/roles/${grant.grantId}`, {
       method: 'DELETE',
       headers: asUser(P.manager),
     })
     expect(revoked.status).toBe(200)
-    expect((revoked.data as { active: boolean }).active).toBe(false)
+    expect((revoked.data as { grantId: number; revokedAt: string }).revokedAt).toBeTruthy()
 
-    const list = await call('/users/70001/roles', { headers: asUser(P.manager) })
-    const data = list.data as { active: unknown[]; history: { grantId: number }[] }
+    const list = await call('/users/70103/roles', { headers: asUser(P.manager) })
+    const data = list.data as { active: unknown[]; revoked: { grantId: number }[] }
     expect(data.active.some((g) => (g as { grantId: number }).grantId === grant.grantId)).toBe(false)
-    expect(data.history.some((g) => g.grantId === grant.grantId)).toBe(true)
+    expect(data.revoked.some((g) => g.grantId === grant.grantId)).toBe(true)
   })
 
   it('移除最后一个超管 → 409 LAST_ADMIN_PROTECTED', async () => {
@@ -271,7 +272,7 @@ describe('授权变更（FR-IAM-06/07/10）', () => {
     const r = await call(`/users/${P.admin}/status`, {
       method: 'PATCH',
       headers: asUser(P.admin),
-      body: { status: 'disabled' },
+      body: { enabled: false },
     })
     expect(r.status).toBe(409)
     expect(r.code).toBe('LAST_ADMIN_PROTECTED')
@@ -288,9 +289,9 @@ describe('角色权限矩阵（FR-IAM-03）', () => {
     expect(r.status).toBe(200)
     const data = r.data as { added: string[]; removed: string[]; total: number }
     expect(data.total).toBe(2)
-    expect(data.added).toEqual(['P001'])
+    expect(data.added).toEqual(['course:series:read'])
     expect(data.removed).toHaveLength(31)
-    expect(data.removed).not.toContain('P004')
+    expect(data.removed).not.toContain('user:profile:read_self')
   })
 
   it('覆盖后角色权限集真的变了（不是只回显）', async () => {
@@ -300,7 +301,9 @@ describe('角色权限矩阵（FR-IAM-03）', () => {
       body: { permissionCodes: ['user:profile:read_self'] },
     })
     const role = await call('/roles/1', { headers: asUser(P.admin) })
-    expect((role.data as { permissions: string[] }).permissions).toEqual(['P004'])
+    expect((role.data as { permissions: { permissionNo: string }[] }).permissions.map((x) => x.permissionNo)).toEqual([
+      'P004',
+    ])
   })
 
   it('幂等：同一份清单提交两次，第二次无差集', async () => {
@@ -337,7 +340,7 @@ describe('角色权限矩阵（FR-IAM-03）', () => {
   })
 
   it('修改自己所属角色的权限 → 403 SELF_GRANT_FORBIDDEN', async () => {
-    // 造一个持有 P051 的非超管角色，并授予 70005，使其"自己改自己"
+    // 造一个持有 P051 的非超管角色，并授予 70006，使其"自己改自己"
     const created = await call('/roles', {
       method: 'POST',
       headers: asUser(P.admin),
@@ -351,7 +354,7 @@ describe('角色权限矩阵（FR-IAM-03）', () => {
       body: { permissionCodes: ['system:role:update_permissions', 'system:role:read'] },
     })
 
-    await call('/users/70005/roles', {
+    await call('/users/70006/roles', {
       method: 'POST',
       headers: asUser(P.admin),
       body: { roleCode: 'ops_admin', scopeType: 'self', scopeId: 0 },
@@ -359,7 +362,7 @@ describe('角色权限矩阵（FR-IAM-03）', () => {
 
     const r = await call(`/roles/${role.roleId}/permissions`, {
       method: 'PUT',
-      headers: asUser(70005),
+      headers: asUser(70006),
       body: { permissionCodes: ['system:role:read'] },
     })
     expect(r.status).toBe(403)
@@ -408,7 +411,7 @@ describe('角色权限矩阵（FR-IAM-03）', () => {
 describe('审计留痕（P6 可审计）', () => {
   it('拒绝会落库，可按用户与结果查出来', async () => {
     await call('/users', { headers: asUser(P.student) })
-    const audit = await call('/auth-audit-logs?result=deny&userId=70001', {
+    const audit = await call('/auth-audit-logs?result=deny&userId=70008', {
       headers: asUser(P.admin),
     })
     expect(audit.status).toBe(200)
@@ -417,14 +420,14 @@ describe('审计留痕（P6 可审计）', () => {
       list: { requiredPermission: string; denyType: string; userId: number }[]
     }
     expect(data.total).toBeGreaterThanOrEqual(1)
-    expect(data.list[0].requiredPermission).toBe('P047')
+    expect(data.list[0].requiredPermission).toBe('system:user:read')
     expect(data.list[0].denyType).toBe('missing_permission')
-    expect(data.list[0].userId).toBe(70001)
+    expect(data.list[0].userId).toBe(70008)
   })
 
   it('零角色拒绝记为 no_role，与缺权限点可区分', async () => {
     await call('/roles', { headers: asUser(P.noRole) })
-    const audit = await call('/auth-audit-logs?result=deny&denyType=no_role', {
+    const audit = await call('/auth-audit-logs?result=deny', {
       headers: asUser(P.admin),
     })
     const data = audit.data as { list: { userId: number }[] }

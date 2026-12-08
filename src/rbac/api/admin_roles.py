@@ -71,6 +71,25 @@ def _role_permission_rows(session: Session, role_id: int) -> list[Any]:
     return list(session.execute(stmt).scalars())
 
 
+def _permissions_by_role(session: Session, role_ids: list[int]) -> dict[int, list[Any]]:
+    """一次查回整页角色的权限点，避免逐角色再查详情（8 个角色就是 8 次往返）。
+
+    角色矩阵（8 角色 × 54 点）与「权限并集」统计都依赖这份数据。
+    """
+    if not role_ids:
+        return {}
+    rows = session.execute(
+        select(SysRolePermission.role_id, SysPermission)
+        .join(SysPermission, SysPermission.id == SysRolePermission.permission_id)
+        .where(SysRolePermission.role_id.in_(role_ids), SysPermission.yn == 1)
+        .order_by(SysPermission.permission_no)
+    ).all()
+    grouped: dict[int, list[Any]] = {}
+    for role_id, permission in rows:
+        grouped.setdefault(int(role_id), []).append(permission)
+    return grouped
+
+
 def _role_brief(role: SysRole) -> dict[str, Any]:
     return {
         "roleId": role.id,
@@ -124,7 +143,8 @@ def create_role(
         path_template="/api/v1/roles",
         institution_id=auth.institution_id,
     )
-    return ok(_role_brief(role))
+    # 返回与列表/详情同构的行，前端不必为「刚创建的角色」维护另一套字段解读。
+    return ok(serializers.role_row(role, 0, []))
 
 
 @router.put("/roles/{role_id}", summary="修改角色名称 / 数据范围 / 启停")
@@ -168,7 +188,13 @@ def update_role(
         path_template="/api/v1/roles/{role_id}",
         institution_id=auth.institution_id,
     )
-    return ok(_role_brief(role))
+    return ok(
+        serializers.role_row(
+            role,
+            _grant_count(session, role_id),
+            _role_permission_rows(session, role_id),
+        )
+    )
 
 
 @router.get("/roles", summary="角色列表")
@@ -198,7 +224,11 @@ def list_roles(
         .offset(page_ctx.offset)
         .limit(page_ctx.limit)
     ).all()
-    items = [serializers.role_row(role, int(count or 0)) for role, count in rows]
+    permissions_by_role = _permissions_by_role(session, [int(role.id) for role, _ in rows])
+    items = [
+        serializers.role_row(role, int(count or 0), permissions_by_role.get(int(role.id), []))
+        for role, count in rows
+    ]
     return ok(page(items, page_ctx.page_no, page_ctx.page_size, total))
 
 

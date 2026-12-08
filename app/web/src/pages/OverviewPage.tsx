@@ -28,7 +28,7 @@ export function OverviewPage() {
     skip: !has('P054'),
   })
 
-  const held = new Set(me?.permissions ?? [])
+  const held = new Set(me?.permissionNos ?? [])
   const groupStats = GROUPS.map((g) => {
     const total = GROUP_META[g].count
     const own = PERMISSIONS.filter((p) => p.group === g && held.has(p.no)).length
