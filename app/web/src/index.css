@@ -222,6 +222,20 @@
   }
 }
 
+/* 客服对话：「正在输入」的三点呼吸。三点的延迟靠内联 style 错开，
+   这里只定义单点的动作 */
+@keyframes typing {
+  0%,
+  100% {
+    opacity: 0.25;
+    transform: translateY(0);
+  }
+  40% {
+    opacity: 1;
+    transform: translateY(-2px);
+  }
+}
+
 /* 尊重系统的减少动态偏好：所有动效在此归零 */
 @media (prefers-reduced-motion: reduce) {
   *,

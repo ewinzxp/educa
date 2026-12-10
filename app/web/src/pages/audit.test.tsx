@@ -119,25 +119,16 @@ describe('权限点目录页', () => {
   })
 })
 
-describe('权限刻度条', () => {
-  it('学员身份下显示 32/54，并渲染 54 格', async () => {
-    renderAt('/me', 70008)
-    await screen.findByRole('heading', { name: '我现在的授权面' })
+describe('权限面已下线', () => {
+  /**
+   * `/me`「我的权限」整页删除（2026-12-10）。留一条反证：这个地址现在必须
+   * 落到 404 兜底，而不是被某个残留路由接住、又渲染出一张 54 格刻度。
+   */
+  it('直接访问 /me 落到 404 兜底，不再有授权面', async () => {
+    renderAt('/me', 70001)
 
-    const bars = await screen.findAllByRole('img', { name: /已授予 32 个权限点/ })
-    expect(bars.length).toBeGreaterThanOrEqual(1)
-  })
-
-  it('零角色身份下显示 0/54，且提示 NO_ROLE_ASSIGNED 的后果', async () => {
-    renderAt('/me', 70010)
-    await screen.findByRole('heading', { name: '我现在的授权面' })
-
-    expect(await screen.findByText(/没有任何生效角色/)).toBeInTheDocument()
-    expect(screen.getAllByTestId('perm-ratio')[0]).toHaveTextContent('0/54')
-  })
-
-  it('「我的权限」不绑权限点，因此零角色也能打开', async () => {
-    renderAt('/me', 70010)
-    expect(await screen.findByRole('heading', { name: '我现在的授权面' })).toBeInTheDocument()
+    expect(await screen.findByRole('heading', { name: '这个地址没有对应页面' })).toBeInTheDocument()
+    expect(screen.queryByText('我现在的授权面')).toBeNull()
+    expect(screen.queryByTestId('perm-ratio')).toBeNull()
   })
 })

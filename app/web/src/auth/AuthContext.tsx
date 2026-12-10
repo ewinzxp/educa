@@ -9,7 +9,30 @@ import {
 } from 'react'
 import { ApiError, getIdentity, setIdentity as persistIdentity } from '@/api/client'
 import { getMe } from '@/api/api'
+import { canMaintainKb } from '@/ops/access'
 import type { MePermissions, PermissionNo } from '@/types'
+
+/**
+ * 后台入口权限：持有任意一项即视为「后台用户」。
+ *
+ * 这四项分别对应 用户 / 角色 / 权限点目录 / 鉴权审计 的读权限。学员只有
+ * self 类权限（P004–P035），一项都不命中，因此走学员端。用「有后台入口」
+ * 而不是「角色是不是 student」来判断：将来新增角色不必改这里。
+ */
+const ADMIN_ENTRY: PermissionNo[] = ['P047', 'P050', 'P052', 'P054']
+
+/**
+ * 作业域入口：持有任意一项即视为「有一张要处理的队列」。
+ *
+ * 对应 范围内工单查看（P036）/ 范围内退款查看（P040）/ 咨询分配改派（P044）。
+ * 这三项恰好是客服工作台三个队列的来源，所以拿它判断「该不该进工作台」，
+ * 而不是判断「角色是不是客服」——教务只持 P036，照样能进工单队列，那时
+ * 工作台只显示工单，退款与待接入两栏自动消失。
+ *
+ * 注意**不含 P045**（范围内学员档案查看）：讲师只持这一项，他没有队列可处理，
+ * 把他放进工作台只会看到三个空面板。所以他仍然落在学员端。
+ */
+const CASE_WORKER_ENTRY: PermissionNo[] = ['P036', 'P040', 'P044']
 
 interface AuthValue {
   me: MePermissions | null
@@ -19,6 +42,19 @@ interface AuthValue {
   has: (no: PermissionNo) => boolean
   hasAny: (nos: PermissionNo[]) => boolean
   isAnonymousOnly: (no: PermissionNo) => boolean
+  /** 该身份是否该进后台；false 则进学员端客服 */
+  isAdmin: boolean
+  /** 该身份是否有客服作业队列（工单 / 退款 / 待接入），true 则进客服工作台 */
+  isCaseWorker: boolean
+  /** 该身份能否进运营控制台（运营 / 机构管理者 / 平台超管）。判据见 `ops/access.ts` */
+  canOps: boolean
+  /**
+   * 是否是运营岗位——决定登录后落在哪。
+   *
+   * 与 `canOps` 分开是因为两者语义不同：机构管理者**能进**运营台（知识库是机构资产），
+   * 但他的落地页是权限后台，不该被送到运营台去改 FAQ。
+   */
+  isOpsStaff: boolean
   signIn: (userId: number, institutionId?: number) => void
   signOut: () => void
   reload: () => void
@@ -90,6 +126,14 @@ export function AuthProvider({ children }: { children: ReactNode }) {
     [permissionSet, anonymousSet],
   )
 
+  const isAdmin = useMemo(() => ADMIN_ENTRY.some((no) => has(no)), [has])
+
+  const isCaseWorker = useMemo(() => CASE_WORKER_ENTRY.some((no) => has(no)), [has])
+
+  const roleCodes = me?.roleCodes ?? []
+  const canOps = useMemo(() => canMaintainKb(roleCodes), [roleCodes])
+  const isOpsStaff = useMemo(() => roleCodes.includes('operations'), [roleCodes])
+
   const signIn = useCallback((userId: number, institutionId?: number) => {
     persistIdentity({ userId, institutionId })
     setIdentityState({ userId, institutionId })
@@ -104,8 +148,36 @@ export function AuthProvider({ children }: { children: ReactNode }) {
   const reload = useCallback(() => setNonce((n) => n + 1), [])
 
   const value = useMemo<AuthValue>(
-    () => ({ me, loading, error, has, hasAny, isAnonymousOnly, signIn, signOut, reload }),
-    [me, loading, error, has, hasAny, isAnonymousOnly, signIn, signOut, reload],
+    () => ({
+      me,
+      loading,
+      error,
+      has,
+      hasAny,
+      isAnonymousOnly,
+      isAdmin,
+      isCaseWorker,
+      canOps,
+      isOpsStaff,
+      signIn,
+      signOut,
+      reload,
+    }),
+    [
+      me,
+      loading,
+      error,
+      has,
+      hasAny,
+      isAnonymousOnly,
+      isAdmin,
+      isCaseWorker,
+      canOps,
+      isOpsStaff,
+      signIn,
+      signOut,
+      reload,
+    ],
   )
 
   return <AuthContext.Provider value={value}>{children}</AuthContext.Provider>

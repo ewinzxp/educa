@@ -3,7 +3,7 @@
   "private": true,
   "version": "1.0.0",
   "type": "module",
-  "description": "RBAC 权限治理前端（用户/角色/权限/审计），对接 FastAPI /api/v1",
+  "description": "星辰教育前端：学员端智能客服 + RBAC 权限治理后台，对接 FastAPI /api/v1",
   "scripts": {
     "dev": "vite",
     "build": "tsc --noEmit && vite build",
@@ -12,7 +12,10 @@
     "test": "vitest run",
     "test:watch": "vitest",
     "test:ui": "vitest --reporter=verbose",
-    "shots": "node scripts/shots.mjs"
+    "shots": "node scripts/shots.mjs",
+    "chat-shots": "node scripts/chat-shots.mjs",
+    "desk-shots": "node scripts/desk-shots.mjs",
+    "ops-shots": "node scripts/ops-shots.mjs"
   },
   "dependencies": {
     "framer-motion": "^11.11.9",

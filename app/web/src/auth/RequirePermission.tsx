@@ -66,7 +66,6 @@ export function ForbiddenPanel({
   from?: string
 }) {
   const { me } = useAuth()
-  const primary = required[0]
 
   return (
     <section className="animate-rise" role="alert" aria-labelledby="forbidden-title">
@@ -148,11 +147,6 @@ export function ForbiddenPanel({
         </Link>
         <Link to={from ?? '/'}>
           <Button size="md">返回原页面</Button>
-        </Link>
-        <Link to="/me">
-          <Button variant="quiet" size="md">
-            查看我的权限（{primary} 是否在内）
-          </Button>
         </Link>
       </div>
     </section>

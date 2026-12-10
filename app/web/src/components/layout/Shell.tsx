@@ -2,7 +2,6 @@ import { NavLink, Link } from 'react-router-dom'
 import type { ReactNode } from 'react'
 import { useAuth } from '@/auth/AuthContext'
 import { API_BASE, IS_MOCK } from '@/api/mode'
-import { PermissionBar } from '@/components/rbac/PermissionBar'
 import { Badge, Button } from '@/components/ui/primitives'
 import { scopeLabel } from '@/constants/roles'
 import { cn } from '@/lib/cn'
@@ -32,10 +31,20 @@ const NAV: { title: string; items: NavItem[] }[] = [
   },
   {
     title: '追溯',
-    items: [
-      { to: '/audit', label: '鉴权审计', perm: 'P054' },
-      { to: '/me', label: '我的权限', perm: null },
-    ],
+    items: [{ to: '/audit', label: '鉴权审计', perm: 'P054' }],
+  },
+  /**
+   * 只有「我的账户」，没有「我的权限」。
+   *
+   * 权限面曾经是独立一页：54 格刻度、按域列出的点位表、`32/54`。对那些数据
+   * 是真的，但它回答的是治理侧的问题（我能看哪个菜单、能调哪个接口）。
+   * 本人看自己这份刻度做不了任何事——能做什么已经由导航渲染出来，进不去
+   * 的地方由 403 页就地说明缺哪个权限点。真正要对照矩阵的是管理员，
+   * 那条路是「角色与权限」与「权限点目录」。
+   */
+  {
+    title: '账号',
+    items: [{ to: '/account', label: '我的账户', perm: null }],
   },
 ]
 
@@ -58,40 +67,36 @@ export function Shell({ children }: { children: ReactNode }) {
                 </div>
               </div>
             </Link>
-            <div className="hidden lg:mt-5 lg:block">
-              <PermissionBar />
-            </div>
           </div>
 
           <nav
             aria-label="主导航"
             className="flex gap-4 overflow-x-auto px-4 pb-3 lg:flex-1 lg:flex-col lg:gap-0 lg:overflow-visible lg:px-2 lg:pb-0"
           >
-            {NAV.map((group) => (
-              <div key={group.title} className="min-w-max lg:mb-4 lg:min-w-0">
-                <div className="mb-1 hidden px-2 text-2xs uppercase tracking-[0.14em] text-chalk-faint lg:block">
-                  {group.title}
-                </div>
-                <div className="flex gap-1 lg:flex-col">
-                  {group.items.map((item) => {
-                    const allowed = item.perm === null || has(item.perm)
-                    return (
+            {NAV.map((group) => {
+              // 只渲染拿得到的入口。之前把无权限项灰着挂在导航里「演示拦截」，
+              // 对真实用户只是噪音：他既点不进去，也不知道该找谁要权限。
+              // 越权的判定仍由后端与 RequirePermission 兜住，不靠隐藏菜单。
+              const items = group.items.filter((item) => item.perm === null || has(item.perm))
+              if (items.length === 0) return null
+              return (
+                <div key={group.title} className="min-w-max lg:mb-4 lg:min-w-0">
+                  <div className="mb-1 hidden px-2 text-2xs uppercase tracking-[0.14em] text-chalk-faint lg:block">
+                    {group.title}
+                  </div>
+                  <div className="flex gap-1 lg:flex-col">
+                    {items.map((item) => (
                       <NavLink
                         key={item.to}
                         to={item.to}
                         end={item.end}
-                        title={
-                          allowed
-                            ? item.label
-                            : `需要 ${item.perm}，点击可见 403 的实际呈现`
-                        }
+                        title={item.label}
                         className={({ isActive }) =>
                           cn(
                             'relative flex items-center gap-2 whitespace-nowrap rounded-sm px-2 py-1.5 text-sm transition-colors duration-150',
                             isActive
                               ? 'bg-white/[0.05] text-chalk'
                               : 'text-chalk-dim hover:bg-white/[0.03] hover:text-chalk',
-                            !allowed && 'text-chalk-faint hover:text-chalk-faint',
                           )
                         }
                       >
@@ -104,22 +109,14 @@ export function Shell({ children }: { children: ReactNode }) {
                               )}
                             />
                             <span className="truncate">{item.label}</span>
-                            {allowed ? null : (
-                              <span
-                                className="ml-auto shrink-0 text-[9px] text-seal/80"
-                                aria-label="需要更高权限"
-                              >
-                                ◼
-                              </span>
-                            )}
                           </>
                         )}
                       </NavLink>
-                    )
-                  })}
+                    ))}
+                  </div>
                 </div>
-              </div>
-            ))}
+              )
+            })}
           </nav>
 
           <div className="hidden border-t border-rule px-4 py-3 lg:block">
@@ -173,7 +170,7 @@ export function Shell({ children }: { children: ReactNode }) {
                   {me.institutionName}
                   {me.campusName ? ` · ${me.campusName}` : ''}
                 </span>
-                <Link to="/me" className="text-xs text-chalk-dim hover:text-chalk">
+                <Link to="/account" className="text-xs text-chalk-dim hover:text-chalk">
                   {me.nickname}
                 </Link>
               </>

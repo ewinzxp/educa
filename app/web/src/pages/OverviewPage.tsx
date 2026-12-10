@@ -1,9 +1,7 @@
 import { Link } from 'react-router-dom'
 import { useAuth } from '@/auth/AuthContext'
 import { PageHead, Section } from '@/components/layout/PageHead'
-import { PermissionBar } from '@/components/rbac/PermissionBar'
-import { Badge, Button, EmptyState, Meter, Skeleton } from '@/components/ui/primitives'
-import { GROUPS, GROUP_META, PERMISSIONS } from '@/constants/permissions'
+import { Badge, Button, EmptyState, Skeleton } from '@/components/ui/primitives'
 import { SCOPE_META, scopeLabel } from '@/constants/roles'
 import { listAuditLogs, listRoles, listUsers } from '@/api/api'
 import { useAsync } from '@/lib/useAsync'
@@ -28,19 +26,12 @@ export function OverviewPage() {
     skip: !has('P054'),
   })
 
-  const held = new Set(me?.permissionNos ?? [])
-  const groupStats = GROUPS.map((g) => {
-    const total = GROUP_META[g].count
-    const own = PERMISSIONS.filter((p) => p.group === g && held.has(p.no)).length
-    return { key: g, total, own, ...GROUP_META[g] }
-  })
-
   return (
     <div className="animate-rise">
       <PageHead
         crumb="概览"
-        title={`${me?.nickname ?? '访客'}，这是你当前的授权面`}
-        lede="这一页不带任何业务数据，只回答一个问题：你现在能做什么、对谁做。"
+        title="治理概览"
+        lede="这一页是治理侧读数：组织里有多少人、多少角色、最近哪些访问被拒。业务数据不放在这里。"
         meta={
           <>
             <Badge tone="info">{me?.roleNames.join(' / ') || '无角色'}</Badge>
@@ -54,25 +45,15 @@ export function OverviewPage() {
           </>
         }
         actions={
-          <>
-            <Link to="/me">
-              <Button size="md">查看权限明细</Button>
-            </Link>
-            <Link to="/roles">
-              <Button size="md" variant="quiet">
-                角色与权限矩阵
-              </Button>
-            </Link>
-          </>
+          <Link to="/roles">
+            <Button size="md" variant="quiet">
+              角色与权限矩阵
+            </Button>
+          </Link>
         }
       />
 
-      <div className="grid grid-cols-2 gap-x-6 gap-y-5 lg:grid-cols-4">
-        <Metric
-          label="持有权限点"
-          value={me ? String(me.permissions.length) : '0'}
-          note={me ? `共 54 个，覆盖 ${groupStats.filter((g) => g.own > 0).length} 个域` : '未登录'}
-        />
+      <div className="grid grid-cols-2 gap-x-6 gap-y-5 lg:grid-cols-3">
         <Metric
           label="可治理用户"
           value={usersQ.data ? String(usersQ.data.total) : has('P047') ? '…' : '—'}
@@ -90,31 +71,7 @@ export function OverviewPage() {
         />
       </div>
 
-      <div className="mt-8 grid grid-cols-1 gap-x-10 gap-y-8 lg:grid-cols-[minmax(0,1fr)_minmax(0,1.05fr)]">
-        <Section title="授权画像" hint="54 格刻度 = 54 个权限点，按域分组统计命中数">
-          <div className="border border-rule bg-board-deep/40 p-4">
-            <PermissionBar />
-            <div className="mt-4 flex flex-col divide-y divide-[rgba(232,235,227,0.07)]">
-              {groupStats.map((g) => (
-                <div key={g.key} className="flex items-center gap-3 py-2">
-                  <span className="w-6 shrink-0 text-2xs text-chalk-faint">{g.key}</span>
-                  <span className="w-24 shrink-0 text-xs text-chalk-dim">{g.label}</span>
-                  <div className="min-w-0 flex-1">
-                    <Meter value={g.own} max={g.total} />
-                  </div>
-                  <span className="tabular w-12 shrink-0 text-right text-xs text-chalk-dim">
-                    {g.own}/{g.total}
-                  </span>
-                </div>
-              ))}
-            </div>
-            <p className="mt-3 border-t border-rule-faint pt-3 text-2xs leading-relaxed text-chalk-faint">
-              P0 三个权限点标记 anonymous，对所有人开放但不计入角色合计；
-              P2 十个权限点对应端点属 M5，本期只验证「无权限时 403」。
-            </p>
-          </div>
-        </Section>
-
+      <div className="mt-8">
         <Section
           title="数据范围"
           hint="功能权限通过后才判范围；不满足时对外表现为 404"

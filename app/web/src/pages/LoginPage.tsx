@@ -1,39 +1,82 @@
-import { useState } from 'react'
+import { useState, type FormEvent } from 'react'
 import { useNavigate } from 'react-router-dom'
 import { useAuth } from '@/auth/AuthContext'
-import { DEMO_IDENTITIES } from '@/constants/demo'
-import { ROLE_DEFS, SCOPE_META } from '@/constants/roles'
-import { Badge, Button, Field, Input } from '@/components/ui/primitives'
+import {
+  DEMO_PASSWORD,
+  PORTALS,
+  findAccount,
+  permissionCount,
+  type PortalKey,
+} from '@/constants/demo'
+import { Button, Field, Input } from '@/components/ui/primitives'
+import { cn } from '@/lib/cn'
 
 /**
- * 登录 = 选身份。这里不做认证，只把 userId 写进 X-User-Id。
- * 之所以把 6 个身份摆在同一屏，是因为这一屏本身就是授权模型的说明书：
- * 同样一个系统，六种人看到六种界面。
+ * 登录 = 选身份 + 填账号密码。
+ *
+ * 上一版把 10 个种子账号平铺成一列，点哪个进哪个——那不是登录，是身份切换器，
+ * 而且列表里一半的账号点进去只有空的对话页。这一版按市面常见做法拆成两步：
+ * 先选门户（学员 / 客服 / 运营 / 系统管理），再填学号或工号与密码。
+ *
+ * 「选错门户」不会被悄悄放进去，而是明确告诉你该切到哪一个。身份在这里不是装饰：
+ * 它决定后端拿哪个账号去算权限，选学员而填运营的工号，等于拿运营的身份进学员的门。
  */
 export function LoginPage() {
   const { signIn, me } = useAuth()
   const navigate = useNavigate()
-  const [custom, setCustom] = useState('')
-  const [error, setError] = useState<string | null>(null)
 
-  const go = (userId: number) => {
-    signIn(userId)
+  const [portalKey, setPortalKey] = useState<PortalKey>('student')
+  const portal = PORTALS.find((p) => p.key === portalKey) ?? PORTALS[0]
+  const [account, setAccount] = useState(portal.accounts[0].account)
+  const [password, setPassword] = useState(DEMO_PASSWORD)
+  const [problem, setProblem] = useState<string | null>(null)
+
+  const hit = findAccount(account)
+
+  const pickPortal = (key: PortalKey) => {
+    const next = PORTALS.find((p) => p.key === key) ?? PORTALS[0]
+    setPortalKey(key)
+    setAccount(next.accounts[0].account)
+    setPassword(DEMO_PASSWORD)
+    setProblem(null)
+  }
+
+  const pickAccount = (next: string) => {
+    setAccount(next)
+    setProblem(null)
+  }
+
+  const submit = (event: FormEvent) => {
+    event.preventDefault()
+    const typed = account.trim()
+
+    if (!/^\d{5,6}$/.test(typed)) {
+      setProblem('账号是 5~6 位数字：学员填学号，员工填工号')
+      return
+    }
+    const found = findAccount(typed)
+    if (!found) {
+      setProblem(`账号 ${typed} 不在演示名单里。可登录的账号就是下面列出的这几个`)
+      return
+    }
+    if (found.portal.key !== portalKey) {
+      setProblem(`${typed} 是「${found.portal.label}」的账号，请先切到「${found.portal.label}」再登录`)
+      return
+    }
+    if (password !== DEMO_PASSWORD) {
+      setProblem('密码不正确。演示环境统一密码是 123456')
+      return
+    }
+
+    setProblem(null)
+    signIn(found.account.userId)
     navigate('/')
   }
 
-  const submitCustom = () => {
-    if (!/^\d+$/.test(custom.trim())) {
-      setError('用户 ID 必须是数字，例如 70003')
-      return
-    }
-    setError(null)
-    go(Number(custom.trim()))
-  }
-
   return (
-    <div className="grid min-h-[100dvh] grid-cols-1 lg:grid-cols-[minmax(0,1fr)_minmax(0,1.15fr)]">
-      {/* 左：说明。右：身份列表。刻意不对称，避免居中卡片的模板感 */}
-      <section className="flex flex-col justify-between border-b border-rule px-6 py-8 lg:border-b-0 lg:border-r lg:px-12 lg:py-14">
+    <div className="grid min-h-[100dvh] grid-cols-1 lg:grid-cols-[minmax(0,1fr)_minmax(0,1fr)]">
+      {/* 左：这一屏要回答「为什么登录还分身份」，不是放一句口号 */}
+      <section className="flex flex-col justify-between border-b border-rule px-6 py-8 lg:border-b-0 lg:border-r lg:px-12 lg:py-12">
         <div>
           <div className="flex items-center gap-2">
             <span className="grid h-7 w-7 place-items-center border border-yellow/50 text-xs text-yellow">
@@ -41,128 +84,160 @@ export function LoginPage() {
             </span>
             <div className="leading-tight">
               <div className="text-sm text-chalk">星辰教育</div>
-              <div className="text-2xs tracking-[0.14em] text-chalk-faint">权限治理 RBAC</div>
+              <div className="text-2xs tracking-[0.14em] text-chalk-faint">智能客服 · 权限治理</div>
             </div>
           </div>
 
-          <h1 className="mt-12 max-w-[22ch] text-[34px] leading-[1.25] tracking-[-0.02em] text-chalk">
-            有身份，
+          <h1 className="mt-14 max-w-[18ch] text-[32px] leading-[1.28] tracking-[-0.02em] text-chalk">
+            不同身份，
             <br />
-            不等于有权限。
+            进不同的门。
           </h1>
-          <p className="mt-4 max-w-[46ch] text-sm leading-relaxed text-chalk-dim">
-            这个系统里每个请求都带一个 <code className="text-yellow">X-User-Id</code>。
-            授权判定发生在业务逻辑之前：先看角色集合里有没有这个权限点（没有 → 403），
-            再看资源在不在数据范围内（不在 → 404，不告诉你它存在）。
+          <p className="mt-4 max-w-[40ch] text-sm leading-relaxed text-chalk-dim">
+            需求文档里只有三种人：学员问课与查单，客服接住答不了的问题，运营维护知识库与话术。
+            他们看到的不是同一套界面换皮肤——落地页按身份分开。
           </p>
-
-          <div className="mt-8 max-w-[46ch] border-t border-rule pt-5">
-            <div className="text-2xs uppercase tracking-[0.14em] text-chalk-faint">当前身份</div>
-            {me ? (
-              <div className="mt-2 flex flex-wrap items-center gap-2 text-sm">
-                <span className="text-chalk">{me.nickname}</span>
-                <Badge tone="info">{me.roleNames.join(' / ') || '无角色'}</Badge>
-                <Badge tone="plain">{SCOPE_META[me.scopeType].label}</Badge>
-                <span className="tabular text-xs text-chalk-faint">
-                  {me.permissions.length} 个权限点
-                </span>
-              </div>
-            ) : (
-              <p className="mt-2 text-sm text-chalk-faint">未选择。右侧任选一个身份进入。</p>
-            )}
-          </div>
         </div>
 
-        <div className="mt-12 flex flex-col gap-3">
-          <div className="grid grid-cols-2 gap-x-6 gap-y-1.5 text-2xs text-chalk-faint sm:grid-cols-4">
-            {(['self', 'campus', 'institution', 'all'] as const).map((s) => (
-              <div key={s}>
-                <div className="text-chalk-dim">{SCOPE_META[s].label}</div>
-                <div className="mt-0.5 leading-snug">{SCOPE_META[s].hint}</div>
-              </div>
-            ))}
-          </div>
-          <p className="text-2xs text-chalk-faint">
-            数据范围是第二维：功能权限回答「能不能」，范围回答「对谁」，二者取交集。
+        <div className="mt-10 flex flex-col gap-3.5 border-t border-rule pt-5 text-2xs leading-relaxed text-chalk-faint">
+          <p>
+            演示环境不接真实认证：密码在前端比对，登录后把身份写进{' '}
+            <code className="text-yellow">X-User-Id</code> 随请求发出。
+          </p>
+          <p>
+            判定分两步：先看角色里有没有这个权限点（没有 → 403），再看资源在不在数据范围内
+            （不在 → 404，且不告诉你它存在）。
+          </p>
+          <p>
+            种子库里还有几个岗位账号，它们不作为登录入口：点进去只有空的对话页或一句「无角色」，
+            摆在登录页上只是凑数。
           </p>
         </div>
       </section>
 
-      <section className="px-6 py-8 lg:px-12 lg:py-14">
-        <div className="flex items-baseline justify-between">
-          <h2 className="text-sm text-chalk">以哪个身份进入</h2>
-          <span className="text-2xs text-chalk-faint">
-            {DEMO_IDENTITIES.length} 个种子账号 ·{' '}
-            {new Set(DEMO_IDENTITIES.map((d) => d.role).filter((r) => r !== '—')).size} 种角色
-          </span>
-        </div>
+      {/* 右：登录表单 */}
+      <section className="flex items-center justify-center px-6 py-10 lg:px-12">
+        <form onSubmit={submit} className="w-full max-w-[420px]">
+          <h2 className="text-sm text-chalk">登录星辰教育</h2>
+          <p className="mt-1 text-2xs leading-relaxed text-chalk-faint">
+            先选身份，再填账号。身份决定登录后落在哪个界面。
+          </p>
 
-        <ul className="mt-4 divide-y divide-[rgba(232,235,227,0.07)] border-y border-rule">
-          {DEMO_IDENTITIES.map((id, idx) => {
-            const role = ROLE_DEFS.find((r) => r.code === id.role)
-            return (
-              <li key={id.userId}>
+          {me ? (
+            <div className="mt-4 flex flex-wrap items-center gap-x-2 gap-y-1 border border-rule bg-white/[0.02] px-3 py-2 text-2xs text-chalk-dim">
+              <span className="text-chalk-faint">当前身份</span>
+              <span className="text-chalk">{me.nickname}</span>
+              <span className="tabular text-chalk-faint">#{me.userId}</span>
+              <span className="text-chalk-faint">· 重新登录会替换</span>
+            </div>
+          ) : null}
+
+          <div role="radiogroup" aria-label="选择登录身份" className="mt-6 grid grid-cols-2 gap-2">
+            {PORTALS.map((p, idx) => {
+              const active = p.key === portalKey
+              return (
                 <button
+                  key={p.key}
                   type="button"
-                  onClick={() => go(id.userId)}
-                  className="group flex w-full items-center gap-4 py-3.5 text-left transition-colors duration-150 hover:bg-white/[0.025]"
-                  style={{
-                    animation: `rise 340ms cubic-bezier(0.16,1,0.3,1) ${idx * 40}ms both`,
-                  }}
+                  role="radio"
+                  aria-checked={active}
+                  onClick={() => pickPortal(p.key)}
+                  className={cn(
+                    'flex flex-col items-start gap-1 rounded-sm border px-3 py-2.5 text-left transition-colors duration-150',
+                    active
+                      ? 'border-yellow/60 bg-yellow/[0.06]'
+                      : 'border-rule hover:border-chalk-faint/40 hover:bg-white/[0.02]',
+                  )}
+                  style={{ animation: `rise 320ms cubic-bezier(0.16,1,0.3,1) ${idx * 40}ms both` }}
                 >
-                  <span className="tabular w-14 shrink-0 text-2xs text-chalk-faint">
-                    #{id.userId}
-                  </span>
-                  <span className="min-w-0 flex-1">
-                    <span className="block text-sm text-chalk">{id.name}</span>
-                    <span className="mt-0.5 block truncate text-2xs text-chalk-faint">
-                      {id.note}
+                  <span className="flex w-full items-baseline justify-between gap-2">
+                    <span className={cn('text-sm', active ? 'text-chalk' : 'text-chalk-dim')}>
+                      {p.label}
                     </span>
+                    <span className="tabular text-2xs text-chalk-faint">{p.spec ?? '—'}</span>
                   </span>
-                  <span className="hidden shrink-0 items-center gap-2 sm:flex">
-                    <Badge tone={id.tone === 'plain' ? 'plain' : id.tone}>{id.role}</Badge>
-                    <span className="tabular w-11 text-right text-2xs text-chalk-dim">
-                      {role ? `${role.permissions.length} 点` : '0 点'}
-                    </span>
-                  </span>
-                  <span className="shrink-0 text-chalk-faint transition-transform duration-150 group-hover:translate-x-0.5 group-hover:text-yellow">
-                    →
-                  </span>
+                  <span className="text-2xs leading-snug text-chalk-faint">{p.landing}</span>
                 </button>
-              </li>
-            )
-          })}
-        </ul>
+              )
+            })}
+          </div>
 
-        <div className="mt-6 max-w-[380px]">
-          <Field
-            label="或用任意用户 ID 登录"
-            htmlFor="custom-id"
-            hint="直接注入请求头，可验证越权与范围拦截"
-            error={error}
-          >
-            <div className="flex gap-2">
+          <p className="mt-2.5 min-h-[2.7em] text-2xs leading-relaxed text-chalk-dim">{portal.duty}</p>
+          {portal.spec === null ? (
+            <p className="mt-1 text-2xs leading-relaxed text-chalk-faint">
+              这一项不在需求文档的角色表里：本仓库同时承载权限治理后台，没有这个入口，
+              用户、角色、权限点与审计四个页面就没人能进。
+            </p>
+          ) : null}
+
+          <div className="mt-5 flex flex-col gap-4">
+            <Field
+              label={portal.accountLabel}
+              htmlFor="login-account"
+              hint={hit?.account.note ?? '填 5~6 位数字'}
+            >
               <Input
-                id="custom-id"
+                id="login-account"
                 inputMode="numeric"
-                placeholder="70010"
-                value={custom}
-                onChange={(e) => setCustom(e.target.value)}
-                onKeyDown={(e) => {
-                  if (e.key === 'Enter') submitCustom()
+                autoComplete="username"
+                value={account}
+                onChange={(e) => pickAccount(e.target.value)}
+              />
+            </Field>
+
+            <Field label="密码" htmlFor="login-password" hint="演示环境统一为 123456">
+              <Input
+                id="login-password"
+                type="password"
+                autoComplete="current-password"
+                value={password}
+                onChange={(e) => {
+                  setPassword(e.target.value)
+                  setProblem(null)
                 }}
               />
-              <Button onClick={submitCustom} className="shrink-0">
-                进入
-              </Button>
-            </div>
-          </Field>
-        </div>
+            </Field>
+          </div>
 
-        <p className="mt-6 max-w-[52ch] text-2xs leading-relaxed text-chalk-faint">
-          提示：用 70004（客服）进入后点左侧「用户」，会看到真实的 403 呈现；
-          用 70008（学员）也一样。这不是被隐藏的菜单——隐藏演示不了授权。
-        </p>
+          <div className="mt-3 flex flex-wrap items-center gap-x-3 gap-y-1.5 text-2xs">
+            <span className="text-chalk-faint">演示账号</span>
+            {portal.accounts.map((a) => (
+              <button
+                key={a.userId}
+                type="button"
+                onClick={() => pickAccount(a.account)}
+                className={cn(
+                  'rounded-sm border px-2 py-0.5 transition-colors duration-150',
+                  a.account === account.trim()
+                    ? 'border-yellow/50 text-yellow'
+                    : 'border-rule text-chalk-dim hover:border-chalk-faint/50 hover:text-chalk',
+                )}
+              >
+                {a.account} {a.name}
+                <span className="ml-1.5 tabular text-chalk-faint">{permissionCount(a)} 点</span>
+              </button>
+            ))}
+          </div>
+
+          {problem ? (
+            <p
+              role="alert"
+              className="mt-4 rounded-sm border border-seal/40 bg-seal/[0.07] px-3 py-2 text-2xs leading-relaxed text-seal"
+            >
+              {problem}
+            </p>
+          ) : null}
+
+          <Button type="submit" variant="primary" className="mt-5 h-10 w-full">
+            登录
+          </Button>
+
+          <p className="mt-4 text-2xs leading-relaxed text-chalk-faint">
+            登录后按身份分流：学员进对话，客服进工作台，运营进控制台，系统管理进权限后台。
+            想验证越权：以学员身份在地址栏直接输入 <code className="text-chalk-dim">/users</code>
+            ，会看到后端判定的 403，而不是被藏起来的菜单。
+          </p>
+        </form>
       </section>
     </div>
   )

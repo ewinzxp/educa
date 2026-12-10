@@ -49,7 +49,6 @@ const SHOTS = [
   { name: '06-role-detail', route: '/roles/8', as: 70001, wait: 'main' },
   { name: '07-permissions', route: '/permissions', as: 70001, wait: 'main' },
   { name: '08-audit', route: '/audit', as: 70001, wait: 'main' },
-  { name: '09-me', route: '/me', as: 70001, wait: 'main' },
   // 客服（campus 范围）看不到用户管理 —— 403 由后端 FORBIDDEN_PERMISSION 给出
   { name: '10-forbidden-user-list', route: '/users', as: 70004, wait: 'main' },
   // 机构管理者：P047 有、P051 没有，看到 9 个人（含 2 名无机构档案的学员）
@@ -58,8 +57,6 @@ const SHOTS = [
   { name: '12-management-audit', route: '/audit', as: 70002, wait: 'main' },
   // 学员（self 范围）连审计页都进不去
   { name: '13-student-forbidden-audit', route: '/audit', as: 70008, wait: 'main' },
-  // 客服的「我的权限」：41 点，机构与校区两栏都有值（超管那页机构栏是「—」）
-  { name: '14-service-me', route: '/me', as: 70004, wait: 'main' },
 ]
 
 const browser = await puppeteer.launch({
@@ -71,7 +68,11 @@ const browser = await puppeteer.launch({
 
 await mkdir(OUT, { recursive: true })
 
+// ONLY=01-login 只重出某几张：改过单个页面时不必重置整套联调存证
+const only = process.env.ONLY ? process.env.ONLY.split(',').map((x) => x.trim()) : null
+
 for (const shot of SHOTS) {
+  if (only && !only.includes(shot.name)) continue
   const page = await browser.newPage()
   const errors = []
   page.on('console', (msg) => {

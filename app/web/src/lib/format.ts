@@ -36,3 +36,22 @@ export function pct(a: number, b: number): number {
   if (b <= 0) return 0
   return Math.round((a / b) * 100)
 }
+
+/** 金额：¥6,800。学员端只读展示，不做计算，因此不引入定点数库 */
+export function money(n: number): string {
+  return `¥${n.toLocaleString('zh-CN')}`
+}
+
+/**
+ * 当前时间的库内格式 `YYYY-MM-DD HH:mm:ss`。
+ *
+ * 与库里 `TEXT` 列同构，用字符串比较即可排序——所以客服台的处理记录
+ * 不必把时间解析成 Date 再排，沿用了种子数据的时间语义。
+ */
+export function stamp(now = new Date()): string {
+  const p = (n: number) => String(n).padStart(2, '0')
+  return (
+    `${now.getFullYear()}-${p(now.getMonth() + 1)}-${p(now.getDate())} ` +
+    `${p(now.getHours())}:${p(now.getMinutes())}:${p(now.getSeconds())}`
+  )
+}
