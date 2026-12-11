@@ -11,7 +11,7 @@
  */
 
 import { useSyncExternalStore } from 'react'
-import { RUNTIME, watchRuntime } from '@/chat/data'
+import { RUNTIME, persistRuntime, watchRuntime } from '@/chat/data'
 import type { FaqCategory, FaqItem, FlowConfig, FlowKind, KbArticle, KbCategory, UnmatchedQuery } from '@/chat/types'
 import { stamp } from '@/lib/format'
 
@@ -41,6 +41,8 @@ let snapshot = build()
 
 function commit(): void {
   version += 1
+  // 运营改动也要活过刷新：改完 FAQ 关掉页面再回来，答案还是新的
+  persistRuntime()
   snapshot = build()
   for (const fn of listeners) fn()
 }

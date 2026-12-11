@@ -11,14 +11,8 @@ export default defineConfig({
   },
   server: {
     port: 5173,
-    // 真实后端：src/ 的 FastAPI 默认监听 8001（旧 app/ 用 8000，两者可并存）。
-    // 走代理而不是直连跨域，前端就不需要后端开 CORS，也不必在代码里写死域名。
-    proxy: {
-      '/api': {
-        target: process.env.VITE_PROXY_TARGET ?? 'http://127.0.0.1:8001',
-        changeOrigin: true,
-      },
-    },
+    // 前端演示不请求接口：身份来自本地账号目录，业务数据来自 RUNTIME 内存单例。
+    // 初版这里代理到 src/ 的 8001 RBAC 后端，那套已整体删除，代理随之去掉。
   },
   build: {
     outDir: 'dist',

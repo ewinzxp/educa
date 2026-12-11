@@ -7,8 +7,8 @@
  * 需求文档 `docs/education-need.md` 第 3~5 章走。
  */
 
-/** 需求 3.1/3.2 的意图类别 */
-export type IntentKind =
+/** 内置意图（需求 3.1/3.2/3.4/5.4 合起来就这七类） */
+export type BuiltinIntentKind =
   | 'course' // 课程咨询（4.1）
   | 'order' // 订单查询（4.2）
   | 'progress' // 学习进度（4.3）
@@ -16,6 +16,14 @@ export type IntentKind =
   | 'ticket' // 工单提交（4.5，多轮）
   | 'chitchat' // 闲聊兜底（3.4）
   | 'unknown' // 无法判断，走澄清（5.4）
+
+/**
+ * 需求 3.1/3.2 的意图类别。
+ *
+ * 类型上是 `string`：意图规则already配置化（需求 6.4「新增知识意图类型应可灵活扩展」），
+ * 运行期注册的新意图不该被类型系统挡住。内置七类见 `BuiltinIntentKind`。
+ */
+export type IntentKind = string
 
 /**
  * 课程咨询里可被单独问到的一维（需求 4.1）。
@@ -130,6 +138,19 @@ export interface Ticket {
   notes?: CaseNote[]
 }
 
+/** 客服人工回复（需求 2.2：承接系统无法自动处理的问题） */
+export interface AgentMessage {
+  id: string
+  /** 收件学员 */
+  studentId: number
+  /** 关联的案件（工单号 / 退款单号 / 移交编号），便于客服溯源 */
+  caseId: string
+  text: string
+  /** 处理人昵称 */
+  by: string
+  at: string
+}
+
 /**
  * 一条处理记录。
  *
@@ -146,12 +167,31 @@ export interface CaseNote {
   text?: string
 }
 
+/** 内置的四条任务流程（需求 3.2） */
+export type BuiltinFlowKind = 'order' | 'progress' | 'refund' | 'ticket'
+
 /**
  * 会进入「多轮流程」的意图。
  * `course` / `chitchat` / `unknown` 不进流程——它们在单轮里就答完了，
  * 硬塞进状态机只会多出无意义的「槽位」。
+ *
+ * 这里是 `string` 而不是四元联合：流程已经配置化（需求 6.4），
+ * 运行期可以注册新流程，类型上就不能写死四种。内置四种见 `BuiltinFlowKind`。
  */
-export type FlowKind = 'order' | 'progress' | 'refund' | 'ticket'
+export type FlowKind = string
+
+/**
+ * 流程中「等用户选一个」的挂起项。
+ *
+ * 两种来源，形状不同但都需要跨轮保存：
+ *   - 一句话命中了多个任务意图 → 先问「先办哪件」
+ *   - 用户的输入与已收集的槽位冲突 → 先问「用哪一个」
+ *
+ * 不放进 `Slots`：它不是「收集到的信息」，是「还没定的事」。
+ */
+export type PendingChoice =
+  | { kind: 'choose_intent'; kinds: FlowKind[] }
+  | { kind: 'choose_value'; slot: SlotKey; values: string[] }
 
 /**
  * 转人工的会话（需求 2.2：客服承接系统无法自动处理的问题）。
@@ -287,6 +327,18 @@ export interface QuickOption {
   hint?: string
 }
 
+/**
+ * 一条消息里携带的业务对象（需求 5.1「支持接收业务对象消息」）。
+ *
+ * 学员从卡片上点「发送此卡」时，发出去的不是一句话，是「这个对象」。
+ * 用对象而不是解析标题文本，是因为标题会重名（两个班次都可能叫「第 5 期」），
+ * 而 id 不会。
+ */
+export interface ObjectRef {
+  kind: 'cohort' | 'order' | 'series'
+  id: string
+}
+
 export interface ChatMessage {
   id: string
   role: MessageRole
@@ -302,6 +354,14 @@ export interface ChatMessage {
   options?: QuickOption[]
   /** 这条消息是否标记为「系统提示」（如流程取消），渲染成中性小字 */
   system?: boolean
+  /** 用户发出的业务对象消息（需求 5.1） */
+  object?: ObjectRef
+  /** 正在逐字呈现中（需求 5.2 流式）。落盘前会被清掉，避免刷新后又动画一遍 */
+  streaming?: boolean
+  /** 客服人工回复的标识：有它说明这条不是引擎生成的（需求 2.2） */
+  agentId?: string
+  /** 人工回复的操作人昵称，渲染时标在气泡上 */
+  author?: string
 }
 
 /** 会话（需求 5.3：创建、历史消息、当前状态、可恢复） */
@@ -317,6 +377,8 @@ export interface ChatSession {
   suspended: ActiveFlow | null
   /** 最近提到的订单号，供「这笔」「这单」这类指代使用（需求 3.3 上下文保持） */
   lastOrderNo?: string | null
+  /** 正在等用户做的选择（多意图澄清 / 冲突澄清） */
+  pending?: PendingChoice | null
 }
 
 export interface ActiveFlow {

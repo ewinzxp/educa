@@ -6,7 +6,6 @@ import type {
   TextareaHTMLAttributes,
 } from 'react'
 import { cn } from '@/lib/cn'
-import type { ApiError } from '@/api/client'
 
 /* ───────────────────────── Button ───────────────────────── */
 
@@ -218,40 +217,6 @@ export function EmptyState({
       <p className="text-base text-chalk-dim">{title}</p>
       {hint ? <p className="max-w-[46ch] text-xs text-chalk-faint">{hint}</p> : null}
       {action ? <div className="mt-2">{action}</div> : null}
-    </div>
-  )
-}
-
-export function ErrorState({
-  error,
-  onRetry,
-}: {
-  error: ApiError
-  onRetry?: () => void
-}) {
-  const forbidden = error.status === 403
-  const notFound = error.status === 404
-  return (
-    <div className="border border-seal/30 bg-seal/[0.04] px-5 py-5" role="alert">
-      <div className="flex flex-wrap items-center gap-2">
-        <Badge tone="danger">{error.status || 'ERR'}</Badge>
-        <code className="text-xs text-seal">{error.code}</code>
-      </div>
-      <p className="mt-2 text-sm text-chalk">{error.message}</p>
-      <p className="mt-1 text-xs text-chalk-faint">
-        {forbidden
-          ? '功能权限不足：服务端在权限点判定处拒绝，未进入业务逻辑。'
-          : notFound
-            ? '资源不存在，或存在但不在你的数据范围内——二者对外表现一致，以避免泄露存在性。'
-            : '请检查网络与后端服务状态。'}
-      </p>
-      {onRetry ? (
-        <div className="mt-3">
-          <Button size="sm" onClick={onRetry}>
-            重试
-          </Button>
-        </div>
-      ) : null}
     </div>
   )
 }

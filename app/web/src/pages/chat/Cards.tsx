@@ -13,10 +13,46 @@ import type {
   Cohort,
   CourseSeries,
   LearningProgress,
+  ObjectRef,
   Order,
   RefundRequest,
   Ticket,
 } from '@/chat/types'
+
+export type SendObjectHandler = ((object: ObjectRef, label?: string) => void) | undefined
+
+/**
+ * 「发送此卡」（需求 5.1）。
+ *
+ * 需求原文是「支持接收业务对象消息（如学员发送一个班次或订单对象）」。
+ * 只做只读卡片是不够的——学员手上拿着这张班次卡，却没有办法把它交给对话，
+ * 只能重新打一遍「第 5 期」；而「第 5 期」在别的课程下重名。
+ * 发出去的必须是 id，不是标题。
+ *
+ * `aria-label` 带上对象名字：一屏里可能有七八个「发送此卡」，
+ * 读屏用户听到一串同名按钮等于没有标签。
+ */
+function SendCard({
+  onClick,
+  text = '发送此卡',
+  target,
+}: {
+  onClick: () => void
+  text?: string
+  target: string
+}) {
+  return (
+    <button
+      type="button"
+      onClick={onClick}
+      aria-label={`${text}：${target}`}
+      className="shrink-0 rounded-sm border border-rule px-1.5 py-0.5 text-2xs text-chalk-faint transition-colors hover:border-yellow/50 hover:text-yellow"
+      title="把这张卡作为业务对象发给客服"
+    >
+      {text}
+    </button>
+  )
+}
 
 const ORDER_STATUS: Record<Order['status'], { text: string; tone: 'ok' | 'warn' | 'plain' }> = {
   pending: { text: '待支付', tone: 'warn' },
@@ -68,7 +104,13 @@ function Row({ k, v }: { k: string; v: React.ReactNode }) {
 
 // ---------------------------------------------------------------- 课程
 
-export function CoursesCard({ items }: { items: CourseSeries[] }) {
+export function CoursesCard({
+  items,
+  onSendObject,
+}: {
+  items: CourseSeries[]
+  onSendObject?: SendObjectHandler
+}) {
   return (
     <Card title={items.length > 1 ? '课程一览' : '课程详情'}>
       <div className="flex flex-col gap-3">
@@ -77,6 +119,14 @@ export function CoursesCard({ items }: { items: CourseSeries[] }) {
             <div className="flex items-center gap-2">
               <span className="text-sm text-chalk">{c.title}</span>
               <Badge tone="plain">{c.category}</Badge>
+              {onSendObject ? (
+                <span className="ml-auto">
+                  <SendCard
+                    onClick={() => onSendObject({ kind: 'series', id: c.seriesId }, c.title)}
+                    target={c.title}
+                  />
+                </span>
+              ) : null}
             </div>
             <p className="mt-1 text-xs leading-relaxed text-chalk-dim">{c.summary}</p>
             {items.length === 1 ? (
@@ -103,7 +153,13 @@ export function CoursesCard({ items }: { items: CourseSeries[] }) {
 
 // ---------------------------------------------------------------- 班次
 
-export function CohortsCard({ items }: { items: Cohort[] }) {
+export function CohortsCard({
+  items,
+  onSendObject,
+}: {
+  items: Cohort[]
+  onSendObject?: SendObjectHandler
+}) {
   return (
     <Card title={`班次 ${items.length} 个`}>
       <div className="flex flex-col divide-y divide-rule-faint">
@@ -120,6 +176,14 @@ export function CohortsCard({ items }: { items: Cohort[] }) {
                   {c.campusName} · {dateOnly(c.startDate)} 开课
                   {c.status === 'open' ? ` · 余 ${c.seats} 席` : ''}
                 </div>
+                {onSendObject ? (
+                  <div className="mt-1">
+                    <SendCard
+                      onClick={() => onSendObject({ kind: 'cohort', id: c.cohortId }, c.title)}
+                      target={c.title}
+                    />
+                  </div>
+                ) : null}
               </div>
               <div className="tabular shrink-0 text-sm text-yellow">{money(c.price)}</div>
             </div>
@@ -132,7 +196,7 @@ export function CohortsCard({ items }: { items: Cohort[] }) {
 
 // ---------------------------------------------------------------- 订单
 
-export function OrderCard({ order }: { order: Order }) {
+export function OrderCard({ order, onSendObject }: { order: Order; onSendObject?: SendObjectHandler }) {
   const st = ORDER_STATUS[order.status]
   // 订单里存的是 id，展示要换成名字——学员不认识 py-fullstack
   const series = COURSES.find((c) => c.seriesId === order.seriesId)
@@ -141,7 +205,16 @@ export function OrderCard({ order }: { order: Order }) {
     <Card title="订单">
       <div className="flex items-center justify-between gap-3">
         <span className="font-mono text-xs text-chalk">{order.orderNo}</span>
-        <Badge tone={st.tone}>{st.text}</Badge>
+        <div className="flex items-center gap-2">
+          <Badge tone={st.tone}>{st.text}</Badge>
+          {onSendObject ? (
+            <SendCard
+              onClick={() => onSendObject({ kind: 'order', id: order.orderNo }, `订单 ${order.orderNo}`)}
+              text="发送订单"
+              target={`订单 ${order.orderNo}`}
+            />
+          ) : null}
+        </div>
       </div>
       <div className="mt-2 flex flex-col gap-1">
         <Row k="课程" v={series?.title ?? order.seriesId} />

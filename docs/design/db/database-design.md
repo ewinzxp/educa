@@ -1,5 +1,7 @@
 # edu-data 数据库设计（MVP · SQLite）
 
+> **⚠️ 部分废止（2026-12-10）**：本文中的 `sys_role` / `sys_permission` / `sys_role_permission` / `sys_user_role` / `sys_auth_audit_log` 五张 RBAC 表随权限体系删除，不再维护，文中「71 表 / 792 列」等计数均为历史口径。业务表（`sys_user` / `org_*` / `series` / `order` 等）不受影响，以 `sql/edu.sql`（66 表）为准；`docs/design/db/script.sql` 仅保留方言转换参考。
+
 > **文档状态**：初稿 v1.0 · 待负责人审核。按 `CLAUDE.md` 要求，AI 自审记录见第 17 章；审核通过后方可视为基线。
 
 | 项 | 内容 |

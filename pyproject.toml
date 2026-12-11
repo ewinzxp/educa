@@ -7,12 +7,10 @@ dependencies = [
   "pytest>=8.4.1",
   "python-dotenv>=1.1.1",
   "rich>=14.2.0",
-  # src/ 后端（RBAC 域）的 ORM 层；旧 app/ 直查 PyMySQL，不依赖它。
-  "sqlalchemy>=2.0.0",
   "tzdata>=2026.2",
   "uvicorn>=0.34.0",
 ]
-description = "Add your description here"
+description = "在线教育业务数据底座与智能客服演示项目"
 name = "edu-data"
 readme = "README.md"
 requires-python = ">=3.12"
@@ -24,11 +22,6 @@ dev = [
   "ruff>=0.15.15",
 ]
 
-[tool.ruff]
-# src/ 是源码根：rbac / core / db / main 都是顶层模块，isort 按 first-party 分组。
-src = ["src"]
-extend-exclude = ["src/.venv"]
-
 [tool.ruff.lint]
 extend-select = ["I"]
 # B008：FastAPI 的依赖注入就是靠「默认值里调用 Depends()/Query()/Header()」实现的，
@@ -38,26 +31,19 @@ ignore = ["B008"]
 [tool.pyright]
 pythonVersion = "3.12"
 typeCheckingMode = "basic"
-# 仓库根的 .venv 是 uv 建的、已损坏（pyvenv.cfg 指向别处），不能作为解析环境。
-# src/ 后端的依赖装在 src/.venv，显式指过去，否则 sqlalchemy/fastapi 全部解析失败。
-venvPath = "."
-venv = "src/.venv"
-include = ["src"]
-exclude = ["src/.venv", "**/__pycache__"]
-# src/ 是导入根（rbac 是顶层包，不是 src.rbac），pyright 必须知道这一点。
-executionEnvironments = [{ root = "src" }]
+include = ["app", "generate", "tests", "init_db.py"]
+exclude = ["**/__pycache__"]
 
 [tool.pytest.ini_options]
-# 测试随模块走：RBAC 的用例在 rbac 包内，后续业务模块各带各的。
-testpaths = ["src/rbac/tests"]
-# src/ 为源码根，`import rbac` / `import core` 靠它生效。
-pythonpath = ["src"]
+# 只有一套后端测试：app/ 的业务端点（课程、订单、支付、学习、工单）。
+# 初版还有 src/rbac/tests 的 11 个 RBAC 测试模块，随 V3 权限后台整体删除。
+testpaths = ["tests"]
+pythonpath = ["."]
 addopts = "-q"
 
 [tool.coverage.run]
-# 统计对象是「被测源码」，不含测试自身，否则测试文件的 100% 会把整体拉高。
-source = ["rbac", "core", "db", "main"]
-omit = ["*/rbac/tests/*", "*/.venv/*"]
+source = ["app", "generate"]
+omit = ["*/tests/*", "*/.venv/*"]
 
 [tool.coverage.report]
 exclude_lines = [

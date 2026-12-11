@@ -1,5 +1,7 @@
 # PROJECT_SPEC — edu-data 在线教育业务数据与接口平台
 
+> **更新说明（2026-12-10）**：本文写于初版阶段，部分章节仍带 RBAC 权限点、数据范围、平台超管与权限治理后台口径。这些内容已整体删除，不再属于项目范围。与 `docs/education-need.md` 对齐的现行实现只保留学员、客服、运营三种身份；请以需求文档及 `docs/design/scope-boundary.md` 为准。
+
 | 项目 | 内容 |
 | --- | --- |
 | 文档名称 | edu-data 项目说明书（Project Specification） |

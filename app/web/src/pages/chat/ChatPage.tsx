@@ -11,20 +11,20 @@ import { Link } from 'react-router-dom'
 import { useAuth } from '@/auth/AuthContext'
 import { Badge, Button } from '@/components/ui/primitives'
 import { useToast } from '@/components/ui/Toast'
-import { useChat } from '@/chat/useChat'
+import { loadStreamPref, pendingHint, saveStreamPref, useChat } from '@/chat/useChat'
+import { flowLabel } from '@/chat/flow-defs'
 import { COHORTS, COURSES } from '@/chat/data'
-import type { FlowKind, SlotKey } from '@/chat/types'
+import type { SlotKey } from '@/chat/types'
 import { raiseHandoff } from '@/desk/store'
 import { cn } from '@/lib/cn'
 import { relative } from '@/lib/format'
 import { MessageBubble, TypingBubble } from './MessageBubble'
 
-const FLOW_LABEL: Record<FlowKind, string> = {
-  order: '查询订单',
-  progress: '学习进度',
-  refund: '退款申请',
-  ticket: '提交工单',
-}
+/**
+ * 流程名不再写死在这张表里——需求 6.4 允许运营通过配置新增流程，
+ * 页面若只认识四种 kind，新流程一上线状态条就会显示成空的。
+ * 展示名统一从 `flow-defs` 的注册表取。
+ */
 
 const SLOT_LABEL: Record<SlotKey, string> = {
   seriesId: '课程',
@@ -51,7 +51,9 @@ function slotText(key: SlotKey, value: string): string {
 
 export function ChatPage() {
   const { me, signOut } = useAuth()
-  const chat = useChat(me?.userId ?? 0)
+  // 需求 5.2 要求流式与非流式都能用，开关状态跨刷新保留
+  const [stream, setStream] = useState(loadStreamPref)
+  const chat = useChat(me?.userId ?? 0, stream)
   const toast = useToast()
   const [draft, setDraft] = useState('')
   const scroller = useRef<HTMLDivElement>(null)
@@ -59,11 +61,20 @@ export function ChatPage() {
 
   const messages = chat.active.messages
 
+  const toggleStream = () => {
+    const next = !stream
+    setStream(next)
+    saveStreamPref(next)
+  }
+
   /**
    * 转人工（需求 2.2）。
    *
    * 移交的不是「一个输入框」，是**这段对话的上下文**：当前意图、已收集的槽位、
    * 最近几轮原话。客服在工作台看到的就是这个快照，不必让学员从头再讲一遍。
+   *
+   * 措辞必须与实际能力一致：这是静态演示，客服的回复写在同一浏览器的本地数据里，
+   * 换设备、换浏览器就收不到。承诺「他会在这里答复你」是做不到的承诺。
    */
   const handoff = () => {
     const flow = chat.active.flow
@@ -80,11 +91,11 @@ export function ChatPage() {
       studentId: me?.userId ?? 0,
       studentName: me?.nickname ?? '学员',
       reason: flow ? '学员主动要求（流程进行中）' : '学员主动要求',
-      intentLabel: flow ? FLOW_LABEL[flow.kind] : '未进入具体流程',
+      intentLabel: flow ? flowLabel(flow.kind) : '未进入具体流程',
       slots: flow?.slots ?? {},
       transcript,
     })
-    toast.push('已转人工。对话上下文已交给客服，他会在这里答复你', 'ok')
+    toast.push('已转人工：对话上下文已移交给客服工作台。演示环境下请在「客服台」代为回复', 'ok')
   }
 
   // 学员端沿用后台的「权限治理」标题会显得莫名其妙，按页面切换
@@ -182,15 +193,7 @@ export function ChatPage() {
         <div className="border-t border-rule px-3 py-3">
           <div className="text-xs text-chalk">{me?.nickname ?? '未登录'}</div>
           <div className="mt-1 flex flex-wrap items-center gap-1">
-            {me?.roleNames?.length ? (
-              me.roleNames.map((r) => (
-                <Badge key={r} tone="info">
-                  {r}
-                </Badge>
-              ))
-            ) : (
-              <Badge tone="plain">学员</Badge>
-            )}
+            <Badge tone="info">{me?.roleName ?? '学员'}</Badge>
           </div>
           <button
             type="button"
@@ -222,6 +225,20 @@ export function ChatPage() {
             <span className="hidden sm:inline">对话为演示数据，不接真实业务库</span>
             <button
               type="button"
+              onClick={toggleStream}
+              aria-pressed={stream}
+              title="需求 5.2：流式逐字输出 / 一次性输出"
+              className={cn(
+                'rounded-sm border px-2 py-1 text-2xs transition-colors',
+                stream
+                  ? 'border-yellow/40 text-yellow'
+                  : 'border-rule text-chalk-faint hover:border-yellow/40 hover:text-yellow',
+              )}
+            >
+              {stream ? '逐字输出' : '整段输出'}
+            </button>
+            <button
+              type="button"
               onClick={handoff}
               className="rounded-sm border border-rule px-2 py-1 text-2xs text-chalk-dim transition-colors hover:border-yellow/40 hover:text-yellow"
             >
@@ -233,11 +250,21 @@ export function ChatPage() {
           </div>
         </header>
 
+        {/* 需求 6.1 / 8.5：存不下就要说清楚，不能让用户以为刷新后还在 */}
+        {chat.storageOk ? null : (
+          <div
+            role="status"
+            className="border-b border-rule-faint bg-seal/[0.08] px-4 py-1.5 text-2xs text-seal lg:px-6"
+          >
+            浏览器不允许写入本地存储，本次改动只在当前页面有效，刷新后会丢失。
+          </div>
+        )}
+
         {/* 当前任务状态：需求 5.3 */}
         {chat.active.flow ? (
           <div className="flex flex-wrap items-center gap-x-3 gap-y-1 border-b border-rule-faint bg-board-raise/40 px-4 py-1.5 lg:px-6">
             <span className="text-2xs text-yellow">进行中</span>
-            <span className="text-2xs text-chalk">{FLOW_LABEL[chat.active.flow.kind]}</span>
+            <span className="text-2xs text-chalk">{flowLabel(chat.active.flow.kind)}</span>
             {filled.map((f) => (
               <span key={f.key} className="text-2xs text-chalk-faint">
                 {SLOT_LABEL[f.key]}：<span className="text-chalk-dim">{f.text}</span>
@@ -245,7 +272,7 @@ export function ChatPage() {
             ))}
             {chat.active.suspended ? (
               <span className="ml-auto text-2xs text-chalk-faint">
-                另有「{FLOW_LABEL[chat.active.suspended.kind]}」已暂存
+                另有「{flowLabel(chat.active.suspended.kind)}」已暂存
               </span>
             ) : null}
           </div>
@@ -255,7 +282,13 @@ export function ChatPage() {
           {/* min-h-full + justify-end：消息少时贴着输入框（像 IM），多了就正常滚动 */}
           <div className="mx-auto flex min-h-full w-full max-w-[840px] flex-col justify-end gap-4">
             {messages.map((m) => (
-              <MessageBubble key={m.id} message={m} onPick={submit} />
+              <MessageBubble
+                key={m.id}
+                message={m}
+                onPick={submit}
+                onStreamed={chat.markStreamed}
+                onSendObject={chat.sendObject}
+              />
             ))}
             {chat.thinking ? <TypingBubble /> : null}
           </div>
@@ -288,8 +321,11 @@ export function ChatPage() {
                 发送
               </Button>
             </div>
-            <div className="mt-1.5 text-2xs text-chalk-faint">
-              Enter 发送 · Shift+Enter 换行 · 演示数据，刷新后新建的退款单与工单会重置
+            <div className="mt-1.5 flex items-center justify-between gap-2 text-2xs text-chalk-faint">
+              <span>Enter 发送 · Shift+Enter 换行 · 演示数据，刷新后新建的退款单与工单会重置</span>
+              {pendingHint(chat.active.pending) ? (
+                <span className="shrink-0 text-yellow">{pendingHint(chat.active.pending)}</span>
+              ) : null}
             </div>
           </div>
         </div>

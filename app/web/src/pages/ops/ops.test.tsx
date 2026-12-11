@@ -12,10 +12,13 @@ import { cleanup, screen, within } from '@testing-library/react'
 import userEvent from '@testing-library/user-event'
 import { renderAt } from '@/test/utils'
 import { getSnapshot, resetOps } from '@/ops/store'
+import { resetTraces } from '@/chat/trace'
 
 beforeEach(() => {
   resetOps()
-  for (const id of [70008, 70009, 70010]) localStorage.removeItem(`edu.chat.v1.${id}`)
+  // 轨迹是模块级数组：不清的话上一个用例问的句子会留在「对话轨迹」里
+  resetTraces()
+  for (const id of [70008, 70009, 70010]) localStorage.removeItem(`edu.chat.v2.sessions.${id}`)
 })
 
 /** 在学员端发一句话（回复有 380ms 起的延迟，调用方用 findBy* 等它） */
@@ -27,17 +30,17 @@ async function ask(text: string) {
 }
 
 describe('运营控制台', () => {
-  it('运营登录后落在运营控制台，而不是权限后台', async () => {
+  it('运营登录后落在运营控制台，不是客服工作台也不是对话页', async () => {
     renderAt('/', 70003)
-    // 运营同时持有 P047/P052，按 isAdmin 优先会进权限后台——这里验证顺序是对的
+    // 三端按角色一一分流，运营直接进运营台
     expect(await screen.findByText('运营控制台')).toBeInTheDocument()
     // 「待补问题」在导航与说明里各出现一次
     expect((await screen.findAllByText(/待补问题/)).length).toBeGreaterThan(0)
   })
 
-  it('客服访问运营台会看到权限说明，而不是空面板', async () => {
+  it('客服访问运营台会看到身份说明，而不是空面板', async () => {
     renderAt('/ops', 70004)
-    expect(await screen.findByText(/需要知识库维护权限/)).toBeInTheDocument()
+    expect(await screen.findByText(/需要运营身份/)).toBeInTheDocument()
     // 说明页要给出正确去处，而不是只说「无权」
     expect(screen.getByRole('link', { name: /去客服工作台/ })).toBeInTheDocument()
   })
@@ -182,5 +185,50 @@ describe('运营改动对学员端生效', () => {
 
     // 命中数由引擎累加，运营台按它排序
     expect(getSnapshot().articles.find((a) => a.id === 'KB003')?.hits).toBe(19)
+  })
+})
+
+/**
+ * 需求 6.2「应能追踪每次对话的处理轨迹」。
+ *
+ * 运营改完内容凭什么知道改对了？唯一可信的证据是：学员下一句被处理成什么。
+ * 这里跑一遍真实链路——学员端问一句，运营台要能翻到那一轮。
+ */
+describe('对话轨迹', () => {
+  it('学员端每一轮都留痕，运营台能翻到并看到动作与耗时', async () => {
+    const user = userEvent.setup()
+    renderAt('/chat', 70008)
+    await ask('我要退款')
+    // 等这一轮的回复真正到达，否则轨迹可能还没写入
+    await screen.findByText(/要退哪一笔|你名下只有一笔/)
+
+    cleanup()
+    renderAt('/ops', 70003)
+    await user.click(await screen.findByRole('button', { name: /对话轨迹/ }))
+
+    const list = await screen.findByTestId('ops-list')
+    const row = within(list).getByText('我要退款')
+    await user.click(row)
+
+    // 详情要回答六个问题：意图、置信度、轨道、动作、耗时、回复
+    expect(await screen.findByText('这一轮发生了什么')).toBeInTheDocument()
+    // 动作名在列表徽章与详情里各出现一次，不纠结次数
+    expect(screen.getAllByText('追问缺失信息').length).toBeGreaterThan(0)
+    expect(screen.getAllByText(/refund/).length).toBeGreaterThan(0)
+    expect(screen.getAllByText(/^\d+ ms$/).length).toBeGreaterThan(0)
+  })
+
+  it('可以清空轨迹，演示前重置不残留上一场的问答', async () => {
+    const user = userEvent.setup()
+    renderAt('/chat', 70008)
+    await ask('我要退款')
+    await screen.findByText(/要退哪一笔|你名下只有一笔/)
+
+    cleanup()
+    renderAt('/ops', 70003)
+    await user.click(await screen.findByRole('button', { name: /对话轨迹/ }))
+    await user.click(await screen.findByRole('button', { name: '清空轨迹' }))
+
+    expect(await screen.findByText(/还没有对话轨迹/)).toBeInTheDocument()
   })
 })

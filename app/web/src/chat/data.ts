@@ -8,7 +8,9 @@
  * 日期基准取 2026-12，与仓库种子的时间语义一致。
  */
 
+import { RUNTIME_KEY, readStored, writeStored } from './persist'
 import type {
+  AgentMessage,
   Cohort,
   CourseSeries,
   FaqItem,
@@ -251,7 +253,7 @@ export const TICKETS: Ticket[] = [
   },
 ]
 
-/** 退款种子。其中一笔已审批待打款，用来证明「审批」与「打款」是两个权限点 */
+/** 退款种子。其中一笔已审批待打款，可在客服工作台继续完成打款 */
 export const REFUNDS: RefundRequest[] = [
   {
     refundNo: 'RF20261209002',
@@ -498,11 +500,15 @@ export const UNMATCHED_SEED: UnmatchedQuery[] = [
 ]
 
 /**
- * 新建的退款单、工单、待接入会话与运营改动都追加到这里，刷新页面即回到初始状态——
- * 静态演示的合理边界。学员端、客服工作台、运营控制台读写的是同一个对象，
- * 所以「运营改 FAQ → 学员端立刻用新答案」这条链在同一个标签页里是通的。
+ * 新建的退款单、工单、待接入会话、人工回复与运营改动都追加到这里。
+ *
+ * 从前这里是「刷新即复位」的纯内存单例，代价是：学员刚提交的退款单，
+ * 刷新一下就没了——而需求 5.3 要求状态持久化、需求 8.5 明确要「支持会话恢复」。
+ * 现在这里落本地存储（G-10），刷新还在，跨标签页也能看到同一份。
+ *
+ * 仍然不接数据库：这是静态演示的边界（见 `scope-boundary.md`）。
  */
-export const RUNTIME: {
+interface RuntimeSnapshot {
   refunds: RefundRequest[]
   tickets: Ticket[]
   handoffs: HandoffCase[]
@@ -510,7 +516,10 @@ export const RUNTIME: {
   articles: KbArticle[]
   flowConfigs: FlowConfig[]
   unmatched: UnmatchedQuery[]
-} = {
+  agentMessages: AgentMessage[]
+}
+
+export const RUNTIME: RuntimeSnapshot = {
   refunds: [...REFUNDS],
   tickets: [...TICKETS],
   handoffs: [...HANDOFFS],
@@ -519,7 +528,40 @@ export const RUNTIME: {
   articles: KB_ARTICLES.map((a) => ({ ...a, keywords: [...a.keywords] })),
   flowConfigs: FLOW_CONFIGS.map((f) => ({ ...f, prompts: { ...f.prompts } })),
   unmatched: UNMATCHED_SEED.map((u) => ({ ...u })),
+  agentMessages: [],
 }
+
+/** 落盘时只存数据，不存任何函数与订阅 */
+export function persistRuntime(): void {
+  writeStored(RUNTIME_KEY, RUNTIME)
+}
+
+/**
+ * 启动时把上次的数据读回来。
+ *
+ * 用 splice 原地替换而不是重新赋值：`RUNTIME` 是模块级常量，别处已经拿着它的
+ * 引用（客服台、运营台都直接读），换一个对象会让它们看不到。
+ *
+ * 只认形状对的：旧版本或手工改坏的数据一律忽略，宁可从种子重来，也不要带着
+ * 一个缺字段的数组去渲染页面。
+ */
+function hydrateRuntime(): void {
+  const saved = readStored<Partial<RuntimeSnapshot> | null>(RUNTIME_KEY, null)
+  if (!saved) return
+  const restore = <T>(target: T[], next: T[] | undefined): void => {
+    if (Array.isArray(next)) target.splice(0, target.length, ...next)
+  }
+  restore(RUNTIME.refunds, saved.refunds)
+  restore(RUNTIME.tickets, saved.tickets)
+  restore(RUNTIME.handoffs, saved.handoffs)
+  restore(RUNTIME.faqs, saved.faqs)
+  restore(RUNTIME.articles, saved.articles)
+  restore(RUNTIME.flowConfigs, saved.flowConfigs)
+  restore(RUNTIME.unmatched, saved.unmatched)
+  restore(RUNTIME.agentMessages, saved.agentMessages)
+}
+
+hydrateRuntime()
 
 /**
  * 运行时数据变更的订阅点。
@@ -530,6 +572,9 @@ export const RUNTIME: {
  * `ops/store.ts`）改完数据调一次 `markRuntimeDirty()`，订阅方各自重建视图。
  *
  * 运营改 FAQ 也走这条路：改完学员端下一次提问就用新答案，不需要刷新页面。
+ *
+ * 2026-12-11 起这里顺带落盘：所有写入都经过这一个函数，持久化就没有第二个入口，
+ * 不会出现「某个界面改了但没存」的半吊子状态。
  */
 const watchers = new Set<() => void>()
 
@@ -541,7 +586,25 @@ export function watchRuntime(fn: () => void): () => void {
 }
 
 export function markRuntimeDirty(): void {
+  persistRuntime()
   for (const fn of watchers) fn()
+}
+
+/** 演示前「清空所有本地数据」：连运行时数据一起回到种子状态 */
+export function resetRuntime(): void {
+  RUNTIME.refunds.splice(0, RUNTIME.refunds.length, ...REFUNDS.map((r) => ({ ...r, notes: [...(r.notes ?? [])] })))
+  RUNTIME.tickets.splice(0, RUNTIME.tickets.length, ...TICKETS.map((t) => ({ ...t, notes: [...(t.notes ?? [])] })))
+  RUNTIME.handoffs.splice(0, RUNTIME.handoffs.length, ...HANDOFFS.map((h) => ({ ...h, notes: [...(h.notes ?? [])] })))
+  RUNTIME.faqs.splice(0, RUNTIME.faqs.length, ...FAQ_ITEMS.map((f) => ({ ...f, keywords: [...f.keywords] })))
+  RUNTIME.articles.splice(0, RUNTIME.articles.length, ...KB_ARTICLES.map((a) => ({ ...a, keywords: [...a.keywords] })))
+  RUNTIME.flowConfigs.splice(
+    0,
+    RUNTIME.flowConfigs.length,
+    ...FLOW_CONFIGS.map((f) => ({ ...f, prompts: { ...f.prompts } })),
+  )
+  RUNTIME.unmatched.splice(0, RUNTIME.unmatched.length, ...UNMATCHED_SEED.map((u) => ({ ...u })))
+  RUNTIME.agentMessages.splice(0, RUNTIME.agentMessages.length)
+  markRuntimeDirty()
 }
 
 /** 课程名的口语别名，意图识别用——「Python 全栈」会被说成很多种 */

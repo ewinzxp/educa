@@ -1,0 +1,124 @@
+<svg xmlns="http://www.w3.org/2000/svg" width="1800" height="1420" viewBox="0 0 1800 1420" font-family="Microsoft YaHei, PingFang SC, Noto Sans CJK SC, sans-serif">
+  <defs>
+    <marker id="arrow" markerWidth="10" markerHeight="10" refX="9" refY="3" orient="auto" markerUnits="strokeWidth">
+      <path d="M0,0 L0,6 L9,3 z" fill="#6366f1"/>
+    </marker>
+    <style>
+      .ttl { font-size: 30px; font-weight: 700; fill: #1e293b; }
+      .sub { font-size: 15px; fill: #64748b; }
+      .actor { fill: #0f172a; font-size: 15px; font-weight: 600; }
+      .pkg { font-size: 14px; font-weight: 600; fill: #475569; }
+      .uc { font-size: 14px; fill: #0f172a; }
+      .sys { font-size: 14px; font-weight: 600; fill: #4338ca; }
+      .note { font-size: 13px; fill: #475569; }
+      .bus { stroke: #94a3b8; stroke-width: 1.4; fill: none; }
+      .assoc { stroke: #64748b; stroke-width: 1.4; fill: none; }
+      .ell { fill: #ffffff; stroke: #334155; stroke-width: 1.6; }
+      .dot { fill: #64748b; }
+    </style>
+  </defs>
+
+  <rect x="0" y="0" width="1800" height="1420" fill="#ffffff"/>
+
+  <!-- 标题 -->
+  <text x="900" y="52" text-anchor="middle" class="ttl">教育智能客服系统 — 用例图</text>
+  <text x="900" y="88" text-anchor="middle" class="sub">依据 docs/education-need.md 与 app/web 三角色实现（规则版本地演示）｜生成日期 2026-12-10</text>
+
+  <!-- 参与者 -->
+  <g stroke="#0f172a" stroke-width="2" fill="none" stroke-linecap="round">
+    <!-- 学员 -->
+    <circle cx="430" cy="134" r="13" fill="#ffffff"/>
+    <path d="M430 147 L430 179 M430 156 L408 168 M430 156 L452 168 M430 179 L413 198 M430 179 L447 198"/>
+    <!-- 运营人员 -->
+    <circle cx="915" cy="134" r="13" fill="#ffffff"/>
+    <path d="M915 147 L915 179 M915 156 L893 168 M915 156 L937 168 M915 179 L898 198 M915 179 L932 198"/>
+    <!-- 客服人员 -->
+    <circle cx="1405" cy="134" r="13" fill="#ffffff"/>
+    <path d="M1405 147 L1405 179 M1405 156 L1383 168 M1405 156 L1427 168 M1405 179 L1388 198 M1405 179 L1422 198"/>
+  </g>
+  <text x="430" y="219" text-anchor="middle" class="actor">学员（§2.1）</text>
+  <text x="915" y="219" text-anchor="middle" class="actor">运营人员（§2.3）</text>
+  <text x="1405" y="219" text-anchor="middle" class="actor">客服人员（§2.2）</text>
+
+  <!-- 参与者到各分区的关联总线 -->
+  <path class="assoc" d="M430 224 L210 224 L210 1110"/>
+  <path class="assoc" d="M915 224 L695 224 L695 940"/>
+  <path class="assoc" d="M1405 224 L1185 224 L1185 940"/>
+
+  <!-- 系统边界 -->
+  <rect x="170" y="240" width="1460" height="1000" rx="20" fill="#f8f9ff" stroke="#6366f1" stroke-width="2"/>
+  <text x="195" y="268" class="sys">《系统边界》 教育智能客服系统（edu-data / app/web）</text>
+
+  <!-- 公共用例：登录 -->
+  <ellipse cx="900" cy="350" rx="140" ry="30" class="ell" stroke="#6366f1"/>
+  <text x="900" y="355" text-anchor="middle" class="uc">UC00 登录与身份选择（三角色）</text>
+  <path class="bus" d="M210 350 L760 350 M1040 350 L1185 350"/>
+  <circle cx="210" cy="350" r="3.5" class="dot"/>
+  <circle cx="695" cy="350" r="3.5" class="dot"/>
+  <circle cx="1185" cy="350" r="3.5" class="dot"/>
+
+  <!-- 包 1：学员服务 -->
+  <rect x="195" y="400" width="470" height="820" rx="12" fill="#eef6ff" stroke="#bfdbfe" stroke-width="1.5"/>
+  <text x="650" y="425" text-anchor="end" class="pkg">包 1｜学员服务（§2.1 / §3 / §4 / §5）</text>
+
+  <!-- 包 2：运营维护 -->
+  <rect x="680" y="400" width="470" height="820" rx="12" fill="#f0fdf4" stroke="#bbf7d0" stroke-width="1.5"/>
+  <text x="1135" y="425" text-anchor="end" class="pkg">包 2｜运营维护（§2.3）</text>
+
+  <!-- 包 3：客服作业 -->
+  <rect x="1205" y="400" width="400" height="820" rx="12" fill="#fff7ed" stroke="#fed7aa" stroke-width="1.5"/>
+  <text x="1590" y="425" text-anchor="end" class="pkg">包 3｜客服作业（§2.2）</text>
+
+  <!-- 学员用例关联短横线 -->
+  <g class="bus">
+    <path d="M210 475 L250 475"/><path d="M210 540 L250 540"/><path d="M210 605 L250 605"/>
+    <path d="M210 670 L250 670"/><path d="M210 735 L250 735"/><path d="M210 800 L250 800"/>
+    <path d="M210 865 L250 865"/><path d="M210 930 L250 930"/><path d="M210 995 L250 995"/>
+    <path d="M210 1060 L250 1060"/><path d="M210 1125 L250 1125"/>
+    <!-- 运营用例 -->
+    <path d="M695 500 L735 500"/><path d="M695 610 L735 610"/><path d="M695 720 L735 720"/>
+    <path d="M695 830 L735 830"/><path d="M695 940 L735 940"/>
+    <!-- 客服用例 -->
+    <path d="M1185 500 L1240 500"/><path d="M1185 610 L1240 610"/><path d="M1185 720 L1240 720"/>
+    <path d="M1185 830 L1240 830"/><path d="M1185 940 L1240 940"/>
+  </g>
+
+  <!-- 包 1 用例椭圆 -->
+  <g>
+    <ellipse cx="430" cy="475" rx="180" ry="22" class="ell"/><text x="430" y="480" text-anchor="middle" class="uc">UC01 课程咨询（概述/人群/班次/价格）</text>
+    <ellipse cx="430" cy="540" rx="180" ry="22" class="ell"/><text x="430" y="545" text-anchor="middle" class="uc">UC02 查询订单状态</text>
+    <ellipse cx="430" cy="605" rx="180" ry="22" class="ell"/><text x="430" y="610" text-anchor="middle" class="uc">UC03 查询学习进度</text>
+    <ellipse cx="430" cy="670" rx="180" ry="22" class="ell"/><text x="430" y="675" text-anchor="middle" class="uc">UC04 申请退款</text>
+    <ellipse cx="430" cy="735" rx="180" ry="22" class="ell"/><text x="430" y="740" text-anchor="middle" class="uc">UC05 提交工单（投诉/售后）</text>
+    <ellipse cx="430" cy="800" rx="180" ry="22" class="ell"/><text x="430" y="805" text-anchor="middle" class="uc">UC06 政策咨询（FAQ/知识库）</text>
+    <ellipse cx="430" cy="865" rx="180" ry="22" class="ell"/><text x="430" y="870" text-anchor="middle" class="uc">UC07 闲聊兜底与意图澄清</text>
+    <ellipse cx="430" cy="930" rx="180" ry="22" class="ell"/><text x="430" y="935" text-anchor="middle" class="uc">UC08 多轮任务流程管控</text>
+    <ellipse cx="430" cy="995" rx="180" ry="22" class="ell"/><text x="430" y="1000" text-anchor="middle" class="uc">UC09 会话管理（新建/历史/恢复）</text>
+    <ellipse cx="430" cy="1060" rx="180" ry="22" class="ell"/><text x="430" y="1065" text-anchor="middle" class="uc">UC10 转人工客服</text>
+    <ellipse cx="430" cy="1125" rx="180" ry="22" class="ell"/><text x="430" y="1130" text-anchor="middle" class="uc">UC11 查看账户与服务记录</text>
+  </g>
+
+  <!-- 包 2 用例椭圆 -->
+  <g>
+    <ellipse cx="915" cy="500" rx="180" ry="22" class="ell"/><text x="915" y="505" text-anchor="middle" class="uc">UC12 FAQ 条目维护</text>
+    <ellipse cx="915" cy="610" rx="180" ry="22" class="ell"/><text x="915" y="615" text-anchor="middle" class="uc">UC13 知识库文章维护</text>
+    <ellipse cx="915" cy="720" rx="180" ry="22" class="ell"/><text x="915" y="725" text-anchor="middle" class="uc">UC14 服务流程配置</text>
+    <ellipse cx="915" cy="830" rx="180" ry="22" class="ell"/><text x="915" y="835" text-anchor="middle" class="uc">UC15 待补问题处理</text>
+    <ellipse cx="915" cy="940" rx="180" ry="22" class="ell"/><text x="915" y="945" text-anchor="middle" class="uc">UC16 命中统计查看</text>
+  </g>
+
+  <!-- 包 3 用例椭圆 -->
+  <g>
+    <ellipse cx="1405" cy="500" rx="165" ry="22" class="ell"/><text x="1405" y="505" text-anchor="middle" class="uc">UC17 查看待接入会话与上下文</text>
+    <ellipse cx="1405" cy="610" rx="165" ry="22" class="ell"/><text x="1405" y="615" text-anchor="middle" class="uc">UC18 工单处理（指派/跟进/结案）</text>
+    <ellipse cx="1405" cy="720" rx="165" ry="22" class="ell"/><text x="1405" y="725" text-anchor="middle" class="uc">UC19 退款审批（通过/驳回）</text>
+    <ellipse cx="1405" cy="830" rx="165" ry="22" class="ell"/><text x="1405" y="835" text-anchor="middle" class="uc">UC20 退款打款</text>
+    <ellipse cx="1405" cy="940" rx="165" ry="22" class="ell"/><text x="1405" y="945" text-anchor="middle" class="uc">UC21 处理留痕与审计</text>
+  </g>
+
+  <!-- 用例间关系（文字说明，避免连线交叉） -->
+  <rect x="170" y="1270" width="1460" height="118" rx="12" fill="#f8fafc" stroke="#e2e8f0" stroke-width="1.5"/>
+  <text x="190" y="1298" class="note">关系：«include» UC02/UC03/UC04/UC05 → UC08（槽位收集、上下文保持、流程切换/恢复/取消）；«extend» UC06 → UC07（未命中 FAQ/知识库时转兜底）；UC10 → UC17（转人工进入客服队列）。</text>
+  <text x="190" y="1326" class="note">范围边界（当前未覆盖）：真实 NLU/LLM、真 SSE 流式、业务对象消息、多意图澄清、客服回复学员通道、单据落库 —— 见 docs/design/scope-boundary.md B-01~B-06。</text>
+  <text x="190" y="1354" class="note">图例：实线＝参与者—用例关联；椭圆＝用例；圆角框＝系统边界/用例包；虚线文字＝用例间关系与未覆盖范围。</text>
+</svg>

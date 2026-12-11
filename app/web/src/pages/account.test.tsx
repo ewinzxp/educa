@@ -112,11 +112,11 @@ describe('入口位置', () => {
     expect(screen.queryByRole('heading', { name: '我现在的授权面' })).toBeNull()
   })
 
-  it('后台导航只剩「我的账户」，没有权限项', async () => {
-    renderAt('/', 70001)
+  it('员工侧栏只留三个业务落点，没有权限治理入口', async () => {
+    renderAt('/account', SERVICE)
     const nav = await screen.findByRole('navigation', { name: '主导航' })
 
     expect(within(nav).getByRole('link', { name: '我的账户' })).toHaveAttribute('href', '/account')
-    expect(within(nav).queryByRole('link', { name: /我的权限/ })).toBeNull()
+    expect(within(nav).queryByRole('link', { name: /我的权限|权限点|角色|用户管理|审计/ })).toBeNull()
   })
 })

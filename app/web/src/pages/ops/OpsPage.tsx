@@ -25,10 +25,12 @@ import { canMaintainKb } from '@/ops/access'
 import { cn } from '@/lib/cn'
 import { relative } from '@/lib/format'
 import type { FaqItem, KbArticle, UnmatchedQuery } from '@/chat/types'
+import { resetTraces } from '@/chat/trace'
 import { ArticleEditor, FaqEditor, FlowEditor, GapPanel, NewArticleButton } from './Editors'
 import { FLOW_META, articleStatus, faqStatus } from './labels'
+import { TraceDetail, TraceList, useTraces } from './Traces'
 
-type Section = 'faq' | 'kb' | 'flow' | 'gap'
+type Section = 'faq' | 'kb' | 'flow' | 'gap' | 'trace'
 
 interface SectionSpec {
   key: Section
@@ -42,15 +44,18 @@ const SECTIONS: SectionSpec[] = [
   { key: 'faq', label: 'FAQ 条目', countKind: 'total' },
   { key: 'kb', label: '知识库文章', countKind: 'total' },
   { key: 'flow', label: '服务流程', countKind: 'total' },
+  // 需求 6.2：改完内容凭什么知道改对了——看真实对话被处理成什么
+  { key: 'trace', label: '对话轨迹', countKind: 'total' },
 ]
 
 export function OpsPage() {
   const { me, signOut } = useAuth()
   const ops = useOps()
+  const traces = useTraces()
   const [section, setSection] = useState<Section>('gap')
   const [selected, setSelected] = useState<string | null>(null)
 
-  const allowed = canMaintainKb(me?.roleCodes ?? [])
+  const allowed = me ? canMaintainKb([me.role]) : false
 
   /** 待补问题只算「还没处理」的：转成草稿或忽略过的都不该继续占着待办数字 */
   const pendingGaps = useMemo(
@@ -63,6 +68,7 @@ export function OpsPage() {
     faq: ops.faqs.length,
     kb: ops.articles.length,
     flow: ops.flows.length,
+    trace: traces.length,
   }
 
   const faqList = useMemo(
@@ -99,10 +105,10 @@ export function OpsPage() {
     return (
       <div className="grid min-h-[100dvh] place-items-center bg-board px-6">
         <div className="max-w-[46ch] text-center">
-          <div className="text-base text-chalk">这个页面需要知识库维护权限</div>
+          <div className="text-base text-chalk">这个页面需要运营身份</div>
           <p className="mt-2 text-xs leading-relaxed text-chalk-dim">
-            你当前的身份是「{me?.roleNames?.join('、') ?? '未登录'}」。
-            知识库、FAQ 与流程话术属于机构级内容，只有运营与管理者可以修改。
+            你当前的身份是「{me?.roleName ?? '未登录'}」。
+            知识库、FAQ 与流程话术由运营维护（需求 2.3）。
             学员与客服的入口在别处：学员咨询去对话页，客服处理案件去工作台。
           </p>
           <div className="mt-5 flex items-center justify-center gap-2">
@@ -125,6 +131,7 @@ export function OpsPage() {
   const currentArticle = kbList.find((a) => a.id === selected)
   const currentFlow = ops.flows.find((f) => f.kind === selected)
   const currentGap = gapList.find((u) => u.id === selected)
+  const currentTrace = traces.find((t) => t.id === selected)
 
   return (
     <div className="grid h-[100dvh] grid-cols-1 overflow-hidden bg-board lg:grid-cols-[200px_300px_1fr]">
@@ -176,15 +183,7 @@ export function OpsPage() {
         <div className="mt-auto border-t border-rule px-3 py-3">
           <div className="text-xs text-chalk">{me?.nickname ?? '未登录'}</div>
           <div className="mt-1 flex flex-wrap items-center gap-1">
-            {me?.roleNames?.length ? (
-              me.roleNames.map((r) => (
-                <Badge key={r} tone="info">
-                  {r}
-                </Badge>
-              ))
-            ) : (
-              <Badge tone="plain">无角色</Badge>
-            )}
+            {me ? <Badge tone="info">{me.roleName}</Badge> : <Badge tone="plain">无身份</Badge>}
           </div>
           <div className="mt-2 flex items-center gap-3">
             {/* 账户页在治理侧栏之外，这里给一个直接入口，别让人记 URL */}
@@ -212,6 +211,18 @@ export function OpsPage() {
             </span>
           </div>
           {section === 'kb' ? <NewArticleButton onCreated={(id) => setSelected(id)} /> : null}
+          {section === 'trace' && traces.length ? (
+            <button
+              type="button"
+              onClick={() => {
+                resetTraces()
+                setSelected(null)
+              }}
+              className="text-2xs text-chalk-faint hover:text-yellow"
+            >
+              清空轨迹
+            </button>
+          ) : null}
         </header>
 
         <div className="min-h-0 flex-1 overflow-y-auto" data-testid="ops-list">
@@ -326,6 +337,10 @@ export function OpsPage() {
               </ul>
             )
           ) : null}
+
+          {section === 'trace' ? (
+            <TraceList entries={traces} selected={selected} onSelect={setSelected} />
+          ) : null}
         </div>
       </section>
 
@@ -405,6 +420,21 @@ export function OpsPage() {
                   '转成草稿后要自己写答案——草稿默认不启用，学员不会收到空回复。',
                 ]}
                 hint="左侧选一条查看原话与出现次数"
+              />
+            )
+          ) : null}
+          {section === 'trace' ? (
+            currentTrace ? (
+              <TraceDetail key={currentTrace.id} entry={currentTrace} />
+            ) : (
+              <SectionIntro
+                title="对话轨迹"
+                points={[
+                  '学员端每一轮问答都会在本地留一条轨迹：说了什么、判成什么意图、走了哪条轨道、做了什么动作、花了多少毫秒。',
+                  '改完 FAQ 或话术，回到这里看下一轮的动作有没有从「没听懂」变成「命中 FAQ / 知识库」——这是唯一可信的验证方式。',
+                  '轨迹最多保留最近 200 条，存在浏览器本地；它服务于演示与调优，不是审计库。',
+                ]}
+                hint="左侧选一条看完整过程"
               />
             )
           ) : null}

@@ -29,6 +29,29 @@
 
   const SCOPE_NAME = { self: '本人', campus: '本校区', institution: '本机构', all: '全部' };
   const scopeName = (s) => SCOPE_NAME[s] || s;
+  const motionOff = () => (window.matchMedia && matchMedia('(prefers-reduced-motion: reduce)').matches) || document.documentElement.classList.contains('no-motion');
+
+  /* 指标数字滚动：只在允许动效时跑，截图模式直接显示终值 */
+  function countUp(root) {
+    if (motionOff()) return;
+    $$('.count', root).forEach((el) => {
+      const raw = el.dataset.to || el.textContent;
+      const target = Number(String(raw).replace(/,/g, ''));
+      if (!isFinite(target)) return;
+      const decimals = (String(raw).split('.')[1] || '').length;
+      const comma = String(raw).indexOf(',') >= 0;
+      const t0 = performance.now();
+      const step = (now) => {
+        const p = Math.min(1, (now - t0) / 900);
+        const v = target * (1 - Math.pow(1 - p, 3));
+        el.textContent = comma
+          ? v.toLocaleString('zh-CN', { minimumFractionDigits: decimals, maximumFractionDigits: decimals })
+          : v.toFixed(decimals);
+        if (p < 1) requestAnimationFrame(step);
+      };
+      requestAnimationFrame(step);
+    });
+  }
 
   /* 范围判定：本人档不适用于作业队列，机构档以上的全部可见 */
   const inScope = (campusId) => {
@@ -100,7 +123,9 @@
       const pid = 'P' + String(i + 1).padStart(3, '0');
       const on = hasPerm(pid);
       const anon = isAnon(pid) && !mine.has(pid);
-      return `<i class="${on ? 'on' : ''} ${anon ? 'anon' : ''}" style="--n:${i}" title="${pid} ${esc((PERM[pid] || {}).code || '')}${on ? (anon ? '（公开）' : '（已授予）') : '（未授予）'}"></i>`;
+      const dom = i < 3 ? 0 : i < 35 ? 1 : i < 45 ? 2 : 3;
+      const gs = [3, 35, 45].indexOf(i) >= 0 ? ' gs' : '';
+      return `<i class="d${dom}${gs} ${on ? 'on' : ''} ${anon ? 'anon' : ''}" style="--n:${i}" title="${pid} ${esc((PERM[pid] || {}).code || '')}${on ? (anon ? '（公开）' : '（已授予）') : '（未授予）'}"></i>`;
     }).join('');
 
     const nav = NAV.map((g) => {
@@ -124,8 +149,11 @@
 
       <button class="idcard" id="idset" aria-haspopup="dialog">
         <div class="idcard-top">
-          <span class="idcard-name">${esc(me.name)}</span>
-          <span class="idcard-role">${esc(me.roleName)}</span>
+          <span class="avatar">${esc(me.name.slice(-2))}</span>
+          <span class="idcard-top-text">
+            <span class="idcard-name">${esc(me.name)}</span>
+            <span class="idcard-role">${esc(me.roleName)}</span>
+          </span>
         </div>
         <div class="idcard-meta">
           <span>数据范围 <b>${esc(scopeName(me.scope))}</b></span>
@@ -207,7 +235,7 @@
     const metrics = `<div class="metrics">${ms.map((m) => `
       <div class="metric">
         <div class="k">${esc(m.k)}</div>
-        <div class="v">${esc(m.v)}${m.unit ? `<small>${esc(m.unit)}</small>` : ''}</div>
+        <div class="v"><span class="count" data-to="${esc(m.v)}">${esc(m.v)}</span>${m.unit ? `<small>${esc(m.unit)}</small>` : ''}</div>
         <div class="d ${m.cls || ''}">${esc(m.d)}</div>
       </div>`).join('')}</div>`;
 
@@ -596,7 +624,7 @@
         const on = r.perms.indexOf(p.id) >= 0;
         const anon = p.marker === 'anonymous';
         const locked = !canEdit || r.code === 'platform_admin';
-        const cls = ['mx-cell'];
+        const cls = ['mx-cell', 'd' + ({ P0: 0, P1: 1, P2: 2, P3: 3 }[p.group] || 1)];
         if (on) cls.push('on');
         if (anon && !on) cls.push('anon');
         if (locked) cls.push('locked');
@@ -1011,6 +1039,7 @@
   function boot() {
     const page = document.body.dataset.page;
     const need = document.body.dataset.require;
+    document.body.dataset.identity = key;
 
     /* 独立版式（登录、403）自己渲染，不走外壳 */
     if (!page || !$('#rail')) return;
@@ -1028,6 +1057,9 @@
     const pageEl = $('#page');
     pageEl.innerHTML = body;
     pageEl.classList.add('reveal');
+    const tones = ['var(--dom-1)', 'var(--dom-2)', 'var(--dom-3)'];
+    $$('.panel', pageEl).forEach((p, i) => p.style.setProperty('--panel-tone', tones[i % 3]));
+    countUp(pageEl);
 
     bind(page);
   }

@@ -8,43 +8,64 @@
 </head>
 <body data-page="login">
 <div class="standalone">
-  <div class="box">
-    <div class="crumb"><span>edu-data · 静态原型</span></div>
-    <h1>选一个身份进入</h1>
-    <p class="lede">四种身份，四种界面。切换身份不是换主题：导航会加锁、按钮会禁用、范围外的数据不会出现。</p>
+  <div class="login-shell">
+    <section class="login-hero">
+      <span class="login-tag">edu-data · 静态原型</span>
+      <h1>四种身份<br>四种界面</h1>
+      <p class="lede">切换身份不是换主题：导航会加锁、按钮会禁用、范围外的数据不会出现。</p>
+      <div class="login-bars" id="bars" aria-label="四种身份持有的权限点数"></div>
+      <div class="login-legend">
+        <span><i style="background:var(--dom-0)"></i>公共</span>
+        <span><i style="background:var(--dom-1)"></i>自助</span>
+        <span><i style="background:var(--dom-2)"></i>作业</span>
+        <span><i style="background:var(--dom-3)"></i>管理</span>
+      </div>
+    </section>
 
-    <div class="idlist" id="ids"></div>
-
-    <p style="margin-top:22px;font-size:12px;color:var(--chalk-faint);max-width:56ch">
-      无密码，纯前端模拟。真实系统里这四行分别对应 <code style="color:var(--chalk-dim)">sys_user_role</code> 的不同授予记录，
-      身份由 <code style="color:var(--chalk-dim)">X-User-Id</code> 头传递，机构上下文由 <code style="color:var(--chalk-dim)">X-Institution-Id</code> 指定。
-    </p>
-
-    <div class="rail-foot" style="border-top:1px solid var(--rule);margin-top:26px;padding-top:14px">
-      <span>需求基线 PROJECT_PRD_V3 · 计划基线 v1.0</span>
-      <span>54 个权限点 / 8 个角色 / 4 档数据范围</span>
-      <a href="403.html?as=student&need=P036&from=tickets&code=FORBIDDEN_PERMISSION">看一个 403 长什么样</a>
-    </div>
+    <section class="login-panel">
+      <div class="login-panel-head"><b>选一个身份进入</b><span>无须密码 · 点击即切换</span></div>
+      <div class="idlist" id="ids"></div>
+      <p class="login-note">纯静态原型，数据来自 <code>assets/js/mock.js</code>。真实系统用 <code>X-User-Id</code> 与 <code>X-Institution-Id</code> 确定身份与机构上下文，不存在前端切身份。</p>
+      <div class="login-foot">
+        <span>需求基线 PROJECT_PRD_V3 · 计划基线 v1.0</span>
+        <a href="403.html?as=student&need=P036&from=tickets&code=FORBIDDEN_PERMISSION">看一次 403</a>
+      </div>
+    </section>
   </div>
 </div>
 
 <script src="assets/js/mock.js"></script>
 <script>
 (function () {
-  const M = window.MOCK;
-  const SCOPE = { self: '本人', campus: '本校区', institution: '本机构', all: '全部' };
-  const box = document.getElementById('ids');
-  box.innerHTML = Object.values(M.IDENTITIES).map((i) => {
-    const role = M.roleBy(i.role);
-    return `<a class="idrow" href="index.html?as=${i.key}">
-      <span>
-        <span class="nm">${i.name}</span>
-        <span class="rl">${i.roleName} · ${i.hint}</span>
-      </span>
-      <span class="sc">${SCOPE[i.scope]} · <span class="num">${role.perms.length}</span> 权限点</span>
-      <span class="badge plain">${i.role}</span>
-    </a>`;
+  var M = window.MOCK;
+  var q = new URLSearchParams(location.search);
+  var theme = {
+    student: '#3b5bdb', service: '#0e9384', management: '#7c4ddb', admin: '#e05252'
+  };
+  var barColor = {
+    student: '#9fb4ff', service: '#6fd8c6', management: '#c5a6ff', admin: '#ff9d97'
+  };
+  var order = ['student', 'service', 'management', 'admin'];
+  var ids = order.map(function (k) { return M.IDENTITIES[k]; });
+  var total = M.PERMISSIONS.length;
+
+  document.getElementById('bars').innerHTML = ids.map(function (i, idx) {
+    var n = M.roleBy(i.role).perms.length;
+    var h = Math.round(n / total * 100);
+    return '<div class="login-bar" title="' + i.roleName + ' · ' + n + ' 个权限点">' +
+      '<span class="ln">' + n + '</span>' +
+      '<span class="col" style="--h:' + h + '%;--c:' + barColor[i.key] + ';--i:' + idx + '"></span>' +
+      '<span class="lb">' + i.roleName.replace(' · 望京校区', '') + '</span></div>';
   }).join('');
+
+  document.getElementById('ids').innerHTML = ids.map(function (i) {
+    var n = M.roleBy(i.role).perms.length;
+    return '<a class="idrow" href="index.html?as=' + i.key + '">' +
+      '<span class="ava" style="--c:' + theme[i.key] + '">' + i.name.slice(-2) + '</span>' +
+      '<span><span class="nm">' + i.name + '</span><span class="rl">' + i.roleName + ' · ' + i.hint + '</span></span>' +
+      '<span class="sc">' + n + ' 点<span class="badge plain" style="margin-left:6px">' + i.key + '</span></span></a>';
+  }).join('');
+  document.body.dataset.identity = (q.get('as') || 'student').toLowerCase();
 })();
 </script>
 </body>

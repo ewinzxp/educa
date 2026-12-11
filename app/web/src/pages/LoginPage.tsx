@@ -1,25 +1,19 @@
 import { useState, type FormEvent } from 'react'
 import { useNavigate } from 'react-router-dom'
 import { useAuth } from '@/auth/AuthContext'
-import {
-  DEMO_PASSWORD,
-  PORTALS,
-  findAccount,
-  permissionCount,
-  type PortalKey,
-} from '@/constants/demo'
+import { DEMO_PASSWORD, PORTALS, findAccount, type PortalKey } from '@/constants/demo'
 import { Button, Field, Input } from '@/components/ui/primitives'
 import { cn } from '@/lib/cn'
 
 /**
  * 登录 = 选身份 + 填账号密码。
  *
- * 上一版把 10 个种子账号平铺成一列，点哪个进哪个——那不是登录，是身份切换器，
- * 而且列表里一半的账号点进去只有空的对话页。这一版按市面常见做法拆成两步：
- * 先选门户（学员 / 客服 / 运营 / 系统管理），再填学号或工号与密码。
+ * 身份只开需求文档写到的三种人：学员（2.1）、客服（2.2）、运营（2.3）。
+ * 初版第四个「系统管理」门户通往 RBAC 治理后台——需求里没有这个角色，
+ * 后台整套删除（用户 / 角色 / 权限点 / 审计），门户也一并收掉。
  *
  * 「选错门户」不会被悄悄放进去，而是明确告诉你该切到哪一个。身份在这里不是装饰：
- * 它决定后端拿哪个账号去算权限，选学员而填运营的工号，等于拿运营的身份进学员的门。
+ * 它决定登录后落在哪个界面，也决定学员 / 客服 / 运营各自看到哪一套功能。
  */
 export function LoginPage() {
   const { signIn, me } = useAuth()
@@ -84,7 +78,7 @@ export function LoginPage() {
             </span>
             <div className="leading-tight">
               <div className="text-sm text-chalk">星辰教育</div>
-              <div className="text-2xs tracking-[0.14em] text-chalk-faint">智能客服 · 权限治理</div>
+              <div className="text-2xs tracking-[0.14em] text-chalk-faint">智能客服</div>
             </div>
           </div>
 
@@ -101,12 +95,12 @@ export function LoginPage() {
 
         <div className="mt-10 flex flex-col gap-3.5 border-t border-rule pt-5 text-2xs leading-relaxed text-chalk-faint">
           <p>
-            演示环境不接真实认证：密码在前端比对，登录后把身份写进{' '}
-            <code className="text-yellow">X-User-Id</code> 随请求发出。
+            演示环境不接真实认证：密码在前端比对，登录后把身份写进本地会话。
+            业务数据（课程、订单、工单、FAQ）都在这套前端演示里。
           </p>
           <p>
-            判定分两步：先看角色里有没有这个权限点（没有 → 403），再看资源在不在数据范围内
-            （不在 → 404，且不告诉你它存在）。
+            三种身份看到的是三套界面：学员进对话，客服进工作台，运营进控制台。
+            账号不属于当前门户时，登录会明确告诉你要切到哪一边。
           </p>
           <p>
             种子库里还有几个岗位账号，它们不作为登录入口：点进去只有空的对话页或一句「无角色」，
@@ -154,7 +148,7 @@ export function LoginPage() {
                     <span className={cn('text-sm', active ? 'text-chalk' : 'text-chalk-dim')}>
                       {p.label}
                     </span>
-                    <span className="tabular text-2xs text-chalk-faint">{p.spec ?? '—'}</span>
+                    <span className="tabular text-2xs text-chalk-faint">{p.spec}</span>
                   </span>
                   <span className="text-2xs leading-snug text-chalk-faint">{p.landing}</span>
                 </button>
@@ -163,12 +157,6 @@ export function LoginPage() {
           </div>
 
           <p className="mt-2.5 min-h-[2.7em] text-2xs leading-relaxed text-chalk-dim">{portal.duty}</p>
-          {portal.spec === null ? (
-            <p className="mt-1 text-2xs leading-relaxed text-chalk-faint">
-              这一项不在需求文档的角色表里：本仓库同时承载权限治理后台，没有这个入口，
-              用户、角色、权限点与审计四个页面就没人能进。
-            </p>
-          ) : null}
 
           <div className="mt-5 flex flex-col gap-4">
             <Field
@@ -214,7 +202,6 @@ export function LoginPage() {
                 )}
               >
                 {a.account} {a.name}
-                <span className="ml-1.5 tabular text-chalk-faint">{permissionCount(a)} 点</span>
               </button>
             ))}
           </div>
@@ -233,9 +220,9 @@ export function LoginPage() {
           </Button>
 
           <p className="mt-4 text-2xs leading-relaxed text-chalk-faint">
-            登录后按身份分流：学员进对话，客服进工作台，运营进控制台，系统管理进权限后台。
-            想验证越权：以学员身份在地址栏直接输入 <code className="text-chalk-dim">/users</code>
-            ，会看到后端判定的 403，而不是被藏起来的菜单。
+            登录后按身份分流：学员进对话，客服进工作台，运营进控制台。
+            想验证身份隔离：以学员身份在地址栏直接输入 <code className="text-chalk-dim">/ops</code>
+            ，会看到明确的「需要运营身份」说明，而不是被藏起来的菜单。
           </p>
         </form>
       </section>

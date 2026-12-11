@@ -10,25 +10,27 @@ import { renderAt } from '@/test/utils'
  * 门户与账号必须对得上、密码要过、登录后按身份落到不同界面。
  */
 describe('登录：选身份 + 填账号', () => {
-  it('只开需求文档里的三类角色，外加系统管理入口', async () => {
+  it('只开需求文档里的三类角色，没有系统管理入口', async () => {
     renderAt('/login')
 
     expect(await screen.findByText('登录星辰教育')).toBeInTheDocument()
 
     const group = screen.getByRole('radiogroup', { name: '选择登录身份' })
-    expect(within(group).getAllByRole('radio')).toHaveLength(4)
-    // 卡片的可及名称以身份名开头（学员 / 客服 / 运营 / 系统管理），后面跟需求小节号与落地页
-    for (const label of ['学员', '客服', '运营', '系统管理']) {
+    expect(within(group).getAllByRole('radio')).toHaveLength(3)
+    // 卡片的名称就是需求 2.1 / 2.2 / 2.3 三种人
+    for (const label of ['学员', '客服', '运营']) {
       expect(within(group).getByRole('radio', { name: new RegExp(`^${label}`) })).toBeInTheDocument()
     }
 
+    // 初版的系统管理门户通往 RBAC 治理后台，后台整体删除，这里也不再有入口
+    expect(screen.queryByRole('radio', { name: /系统管理/ })).toBeNull()
     // 文档没写的岗位不进登录页：点进去没有可做的事
-    for (const gone of ['课程顾问', '教务', '讲师', '待分配']) {
+    for (const gone of ['课程顾问', '教务', '讲师', '待分配', '平台超管']) {
       expect(screen.queryByText(new RegExp(gone))).toBeNull()
     }
   })
 
-  it('身份卡上标出需求小节号，系统管理如实标为无对应条目', async () => {
+  it('身份卡上标出需求小节号与落地页，没有「无对应条目」', async () => {
     renderAt('/login')
 
     const group = await screen.findByRole('radiogroup', { name: '选择登录身份' })
@@ -37,7 +39,7 @@ describe('登录：选身份 + 填账号', () => {
     expect(within(student).getByText('智能客服对话')).toBeInTheDocument()
     expect(within(group).getByText('2.2')).toBeInTheDocument()
     expect(within(group).getByText('2.3')).toBeInTheDocument()
-    expect(within(group).getByText('—')).toBeInTheDocument()
+    expect(within(group).queryByText('—')).toBeNull()
   })
 
   it('选学员并登录 → 落到客服对话，而不是权限后台', async () => {
@@ -122,7 +124,7 @@ describe('登录：选身份 + 填账号', () => {
 })
 
 describe('身份切换', () => {
-  it('已登录时进来显示当前身份，重新登录后换成新身份', async () => {
+  it('已登录时进来显示当前身份，重新登录后换成另一身份', async () => {
     const user = userEvent.setup()
     renderAt('/login', 70008)
 
@@ -131,18 +133,12 @@ describe('身份切换', () => {
     expect(screen.getAllByText(/学员-陈同学/).length).toBeGreaterThan(0)
 
     const group = screen.getByRole('radiogroup', { name: '选择登录身份' })
-    await user.click(within(group).getByRole('radio', { name: /^系统管理/ }))
-    // 系统管理下有两个账号，默认第一个是超管；这里改成机构管理者
-    await user.click(screen.getByRole('button', { name: /70002 星辰-机构管理者/ }))
+    await user.click(within(group).getByRole('radio', { name: /^客服/ }))
     await user.click(screen.getByRole('button', { name: '登录' }))
 
-    expect(
-      await screen.findByRole('heading', { name: '治理概览' }),
-    ).toBeInTheDocument()
-
-    const nav = screen.getByRole('navigation', { name: '主导航' })
-    await user.click(within(nav).getByRole('link', { name: /用户/ }))
-    expect(await screen.findByRole('heading', { name: '用户', level: 1 })).toBeInTheDocument()
+    // 换身份后落到客服工作台，不再是学员对话，也没有治理后台可去
+    expect(await screen.findByText('客服工作台')).toBeInTheDocument()
+    expect(screen.queryByRole('radio', { name: /系统管理/ })).toBeNull()
   })
 
   it('带着失效身份进登录页 → 身份被清掉，表单照常可用', async () => {

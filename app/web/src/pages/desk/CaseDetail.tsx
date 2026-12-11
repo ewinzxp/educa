@@ -1,5 +1,4 @@
 import { useState, type ReactNode } from 'react'
-import { useAuth } from '@/auth/AuthContext'
 import { Badge, Button, KeyValue, Textarea } from '@/components/ui/primitives'
 import { useToast } from '@/components/ui/Toast'
 import { COHORTS, COURSES, ORDERS } from '@/chat/data'
@@ -13,6 +12,7 @@ import {
   followTicket,
   payoutRefund,
   rejectRefund,
+  replyToStudent,
   useDesk,
 } from '@/desk/store'
 import { cn } from '@/lib/cn'
@@ -34,19 +34,21 @@ type Kind = 'handoff' | 'ticket' | 'refund'
 /**
  * 处理面板。
  *
- * 动作按钮全部由**权限点**决定，不由角色名决定：客服持 P036–P042，能看到审批与驳回，
- * 但看不到「打款」（P043 在运营手上）。这样「为什么这个按钮我没有」永远有一个
- * 可查的理由——而不是前端按角色代码写死一串 if。
+ * 能进工作台的就是客服（需求 2.2：人工兜底、复杂售后、工单跟进），
+ * 所以接入、指派、结案、跟进、审批、驳回、打款这些动作按钮一律可用。
+ *
+ * 初版按 P036–P043 权限点逐个禁用按钮，还把「打款 P043 在运营手上」
+ * 写进话术——那套 RBAC 权限体系需求里没有，已整体删除。按钮不再因为一个
+ * 演示账号少一个权限点就灰掉，学员提交的每件事都能在处理面板上走完。
  */
 export function CaseDetail({ kind, id }: { kind: Kind; id: string }) {
-  const { me, has } = useAuth()
   const desk = useDesk()
   const toast = useToast()
   const [follow, setFollow] = useState('')
   const [rejecting, setRejecting] = useState(false)
   const [rejectReason, setRejectReason] = useState('')
 
-  const agent = me?.nickname ?? '客服'
+  const agent = '客服'
 
   if (kind === 'handoff') {
     const h = desk.handoffs.find((x) => x.id === id)
@@ -111,7 +113,6 @@ export function CaseDetail({ kind, id }: { kind: Kind; id: string }) {
             <div className="flex flex-wrap gap-2">
               {h.status === 'waiting' ? (
                 <Button
-                  disabled={!has('P044')}
                   onClick={() => {
                     acceptHandoff(h.id, agent)
                     toast.push('已接入，学员的对话上下文在下方', 'ok')
@@ -129,14 +130,13 @@ export function CaseDetail({ kind, id }: { kind: Kind; id: string }) {
               >
                 标记已答复
               </Button>
-              {!has('P044') ? (
-                <span className="self-center text-2xs text-chalk-faint">需要 P044</span>
-              ) : null}
             </div>
           </Section>
         ) : null}
 
         <Timeline notes={h.notes ?? []} />
+
+        <ReplySection studentId={h.studentId} caseId={h.id} />
       </Shell>
     )
   }
@@ -193,14 +193,13 @@ export function CaseDetail({ kind, id }: { kind: Kind; id: string }) {
               <div className="flex flex-wrap gap-2">
                 <Button
                   variant="quiet"
-                  disabled={!has('P037') || t.assignee === agent}
+                  disabled={t.assignee === agent}
                   onClick={() => assignTicket(t.ticketNo, agent, agent)}
                 >
                   {t.assignee === agent ? '已在你手上' : '指派给我'}
                 </Button>
                 <Button
                   variant="quiet"
-                  disabled={!has('P038')}
                   onClick={() => {
                     closeTicket(t.ticketNo, agent)
                     toast.push('工单已结案，处理记录已留痕', 'ok')
@@ -208,11 +207,6 @@ export function CaseDetail({ kind, id }: { kind: Kind; id: string }) {
                 >
                   标记已解决
                 </Button>
-                {!has('P037') || !has('P038') ? (
-                  <span className="self-center text-2xs text-chalk-faint">
-                    需要 P037 指派 / P038 结案
-                  </span>
-                ) : null}
               </div>
 
               <div className="flex flex-col gap-2">
@@ -221,11 +215,10 @@ export function CaseDetail({ kind, id }: { kind: Kind; id: string }) {
                   placeholder="追加一条跟进记录，例如：已联系学员，确认是网络问题，已提供离线包"
                   value={follow}
                   onChange={(e) => setFollow(e.target.value)}
-                  disabled={!has('P039')}
                 />
                 <div className="flex items-center gap-2">
                   <Button
-                    disabled={!follow.trim() || !has('P039')}
+                    disabled={!follow.trim()}
                     onClick={() => {
                       followTicket(t.ticketNo, follow.trim(), agent)
                       setFollow('')
@@ -233,9 +226,7 @@ export function CaseDetail({ kind, id }: { kind: Kind; id: string }) {
                   >
                     追加跟进
                   </Button>
-                  <span className="text-2xs text-chalk-faint">
-                    {has('P039') ? '跟进记录会写进处理时间线' : '需要 P039 追加跟进记录'}
-                  </span>
+                  <span className="text-2xs text-chalk-faint">跟进记录会写进处理时间线</span>
                 </div>
               </div>
             </div>
@@ -243,6 +234,8 @@ export function CaseDetail({ kind, id }: { kind: Kind; id: string }) {
         ) : null}
 
         <Timeline notes={t.notes ?? []} />
+
+        <ReplySection studentId={t.studentId} caseId={t.ticketNo} />
       </Shell>
     )
   }
@@ -285,45 +278,36 @@ export function CaseDetail({ kind, id }: { kind: Kind; id: string }) {
           <div className="flex flex-col gap-3">
             <div className="flex flex-wrap gap-2">
               <Button
-                disabled={!has('P041') || r.status !== 'reviewing'}
+                disabled={r.status !== 'reviewing'}
                 onClick={() => {
                   approveRefund(r.refundNo, agent)
-                  toast.push('已通过，单据流转到财务打款', 'ok')
+                  toast.push('已通过，下一步确认打款', 'ok')
                 }}
               >
                 审批通过
               </Button>
               <Button
                 variant="quiet"
-                disabled={!has('P042') || r.status !== 'reviewing'}
+                disabled={r.status !== 'reviewing'}
                 onClick={() => setRejecting((v) => !v)}
               >
                 驳回
               </Button>
               {r.status === 'reviewing' ? (
-                <span className="self-center text-2xs text-chalk-faint">
-                  {has('P041') ? '通过后进入待打款' : '需要 P041 / P042'}
-                </span>
+                <span className="self-center text-2xs text-chalk-faint">通过后进入待打款</span>
               ) : null}
             </div>
 
             {r.status === 'approved' ? (
-                has('P043') ? (
-                <Button
-                  className="self-start"
-                  onClick={() => {
-                    payoutRefund(r.refundNo, agent)
-                    toast.push('已确认打款，学员会在 1~7 个工作日内收到', 'ok')
-                  }}
-                >
-                  确认打款
-                </Button>
-              ) : (
-                <p className="border-l-2 border-yellow/40 pl-2 text-2xs leading-relaxed text-chalk-faint">
-                  下一步是财务打款（P043）。客服角色不含这个权限点——审批通过后单据流转到运营，
-                  由持 P043 的身份确认打款。这不是按钮坏了，是职责分离。
-                </p>
-              )
+              <Button
+                className="self-start"
+                onClick={() => {
+                  payoutRefund(r.refundNo, agent)
+                  toast.push('已确认打款，学员会在 1~7 个工作日内收到', 'ok')
+                }}
+              >
+                确认打款
+              </Button>
             ) : null}
 
             {rejecting && r.status === 'reviewing' ? (
@@ -336,7 +320,7 @@ export function CaseDetail({ kind, id }: { kind: Kind; id: string }) {
                 />
                 <div className="flex gap-2">
                   <Button
-                    disabled={!rejectReason.trim() || !has('P042')}
+                    disabled={!rejectReason.trim()}
                     onClick={() => {
                       rejectRefund(r.refundNo, rejectReason.trim(), agent)
                       toast.push('已驳回，原因已同步给学员', 'danger')
@@ -357,7 +341,69 @@ export function CaseDetail({ kind, id }: { kind: Kind; id: string }) {
       ) : null}
 
       <Timeline notes={r.notes ?? []} />
+
+      <ReplySection studentId={r.studentId} caseId={r.refundNo} />
     </Shell>
+  )
+}
+
+/**
+ * 回复学员（需求 2.2）。
+ *
+ * 这一块是整条链路上最容易做成「假动作」的地方：如果发出去只写进客服台自己的
+ * 备注，学员永远收不到，界面上却写着「已答复」。所以这里写的是共享消息流，
+ * 学员端 `useChat` 订阅同一个运行时对象，回复会作为一条「客服 · xxx」的气泡
+ * 合并进学员的对话里（`MessageBubble` 用 jade 色头像区分，不与机器人混淆）。
+ *
+ * 同一句话同时落一条处理记录，客服台这边的轨迹是完整的。
+ */
+function ReplySection({ studentId, caseId }: { studentId: number; caseId: string }) {
+  // 订阅运行时快照：学员端新提交、其他标签页的改动都能让这里刷新
+  const desk = useDesk()
+  const toast = useToast()
+  const [text, setText] = useState('')
+  const sent = desk.replies.filter((m) => m.studentId === studentId && m.caseId === caseId)
+
+  const send = () => {
+    const msg = replyToStudent({ studentId, caseId, text, by: '客服' })
+    if (!msg) return
+    setText('')
+    toast.push('已发送，学员端对话里会收到这条回复', 'ok')
+  }
+
+  return (
+    <Section title="回复学员" hint="发出去会直接出现在学员的对话里">
+      {sent.length ? (
+        <ul className="flex flex-col gap-2 border border-rule bg-board-deep/40 p-3">
+          {sent.map((m) => (
+            <li key={m.id}>
+              <div className="flex items-baseline gap-2 text-2xs text-chalk-faint">
+                <span className="text-jade">{m.by}</span>
+                <span className="tabular">{dateTime(m.at)}</span>
+              </div>
+              <p className="mt-0.5 text-xs leading-relaxed text-chalk-dim">{m.text}</p>
+            </li>
+          ))}
+        </ul>
+      ) : (
+        <p className="text-xs text-chalk-faint">还没有回复过这位学员。</p>
+      )}
+
+      <Textarea
+        rows={3}
+        placeholder="给学员的答复，例如：已核对，这笔订单本周内可退，明天走打款"
+        value={text}
+        onChange={(e) => setText(e.target.value)}
+      />
+      <div className="flex items-center gap-2">
+        <Button disabled={!text.trim()} onClick={send}>
+          发送给学员
+        </Button>
+        <span className="text-2xs text-chalk-faint">
+          演示环境：回复写在同一浏览器的本地数据里，学员端刷新即可见
+        </span>
+      </div>
+    </Section>
   )
 }
 

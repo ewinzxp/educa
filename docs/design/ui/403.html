@@ -6,7 +6,7 @@
 <title>403 · 教学运营台</title>
 <link rel="stylesheet" href="assets/css/app.css">
 </head>
-<body data-page="forbidden">
+<body data-page="forbidden" data-identity="student">
 <div class="standalone forbid">
   <div class="box">
     <div class="crumb"><a href="login.html">切换身份</a><span>/</span><span>访问被拒绝</span></div>
@@ -14,23 +14,30 @@
     <p class="reason" id="reason"></p>
     <p class="code" id="code"></p>
 
-    <dl class="kv" id="kv" style="max-width:560px"></dl>
+    <div style="display:flex;gap:8px;margin:14px 0 4px">
+      <span style="width:14px;height:14px;border-radius:4px;background:var(--dom-0)"></span>
+      <span style="width:14px;height:14px;border-radius:4px;background:var(--dom-1)"></span>
+      <span style="width:14px;height:14px;border-radius:4px;background:var(--dom-2)"></span>
+      <span style="width:14px;height:14px;border-radius:4px;background:var(--dom-3);opacity:.28"></span>
+      <span style="font-size:11.5px;color:var(--ink-3);align-self:center;margin-left:4px">当前身份缺少这一格权限</span>
+    </div>
+
+    <dl class="kv" id="kv" style="max-width:580px"></dl>
 
     <div class="panel" style="margin-top:8px">
       <div class="panel-head"><h2>判定顺序</h2><span class="hint">PRD 第 5.8 节</span></div>
-      <ol style="margin:0;padding-left:18px;color:var(--chalk-dim);font-size:12.5px;line-height:1.9">
+      <ol style="margin:0;padding-left:18px;color:var(--ink-2);font-size:12.5px;line-height:1.9">
         <li>取 <code>X-User-Id</code>；缺失且端点非匿名 → 401</li>
         <li>校验用户存在且启用 → 否则 404</li>
         <li>读取端点声明的所需权限点</li>
         <li>加载生效角色集，展开为权限点并集</li>
-        <li>并集不含所需点 → <span style="color:#d97563">403</span>，审计记录缺哪个点</li>
-        <li>权限点标记 <code>scope</code> → 判数据范围，不满足 → <span style="color:#d97563">404</span></li>
+        <li>并集不含所需点 → <span style="color:var(--bad);font-weight:700">403</span>，审计记录缺哪个点</li>
+        <li>权限点标记 <code>scope</code> → 判数据范围，不满足 → <span style="color:var(--bad);font-weight:700">404</span></li>
       </ol>
     </div>
 
-    <p style="font-size:12.5px;color:var(--chalk-faint);max-width:60ch;margin-top:18px">
-      注意第 6 步：<b style="color:var(--chalk-dim)">功能权限不足给 403，数据范围不足给 404</b>。后者沿用系统既有的「查不到」语义，
-      不向调用方泄露「这条数据存在，只是你看不到」。在工单队列里点「演示跨范围访问」可以看到这一种。
+    <p style="font-size:12.5px;color:var(--ink-3);max-width:62ch;margin-top:18px">
+      注意第 6 步：<b style="color:var(--ink-2)">功能权限不足给 403，数据范围不足给 404</b>。后者沿用「查不到」语义，不泄露数据存在性。在工单队列里点「演示跨范围访问」可以看到这一种。
     </p>
 
     <div class="acts" style="margin-top:22px">
@@ -59,17 +66,18 @@
   const TITLES = { index: '概览', tickets: '工单队列', refunds: '退款审批', users: '用户', roles: '角色与权限', permissions: '权限点目录', audit: '鉴权审计', learning: '学习中心', orders: '我的订单', courses: '课程目录', course: '班次详情' };
   const pageName = TITLES[from] || from;
 
+  document.body.dataset.identity = key;
   document.getElementById('code').textContent = code;
   document.getElementById('reason').textContent = code === 'NO_ROLE_ASSIGNED'
     ? '这个账号没有任何生效角色，所以什么都看不到。'
     : `进入「${pageName}」需要 ${p ? p.code + '（' + p.label + '）' : '一项权限点'}，当前身份没有这个权限。`;
 
   document.getElementById('kv').innerHTML = `
-    <dt>当前身份</dt><dd>${me.name} <span style="color:var(--chalk-faint)">· ${me.roleName}</span></dd>
-    <dt>角色编码</dt><dd>${me.role || '—'} <span style="color:var(--chalk-faint)">（持有 ${role.perms.length} 个权限点）</span></dd>
+    <dt>当前身份</dt><dd>${me.name} <span style="color:var(--ink-3)">· ${me.roleName}</span></dd>
+    <dt>角色编码</dt><dd>${me.role || '—'} <span style="color:var(--ink-3)">（持有 ${role.perms.length} 个权限点）</span></dd>
     <dt>数据范围</dt><dd>${SCOPE[me.scope] || me.scope}</dd>
     <dt>机构上下文</dt><dd>${me.institution}</dd>
-    <dt>所需权限点</dt><dd>${p ? `<span style="color:#d97563">${p.id} · ${p.code}</span>` : '—'}</dd>`;
+    <dt>所需权限点</dt><dd>${p ? `<span style="color:var(--bad);font-weight:800">${p.id} · ${p.code}</span>` : '—'}</dd>`;
 
   document.getElementById('asshort').setAttribute('href', from + '.html?as=admin');
 

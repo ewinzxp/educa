@@ -9,9 +9,10 @@
  * 学员打开这一页要办的事只有三件：看自己报了哪些课、办过哪些单、
  * 以及如何换账号 / 结束会话。员工账号同样能用这一页看自己。
  *
- * 这里不设「我的权限」入口——那一页已经整页删除（2026-12-10）。本人看自己
- * 的 54 格刻度没有可操作性：能做什么已由导航渲染、进不去的地方由 403 页
- * 就地说明缺哪个权限点；要对照矩阵的是管理员，那条路是「角色与权限」。
+ * 这里不设「我的权限」入口——那一页连同整套 RBAC 权限体系（54 权限点、
+ * 8 角色、平台超管、用户/角色/权限点/审计四个治理页）已整体删除，
+ * 需求文档里只有学员 / 客服 / 运营三种身份，没有权限点这个概念。
+ * 账号能做什么由角色和导航决定，这一页只管账号本身。
  */
 
 import { useEffect, useReducer } from 'react'
@@ -23,7 +24,6 @@ import { useToast } from '@/components/ui/Toast'
 import { COHORTS, COURSES, ORDERS, PROGRESS, RUNTIME, watchRuntime } from '@/chat/data'
 import type { Order } from '@/chat/types'
 import { REFUND_STATUS, REFUND_TYPE, TICKET_STATUS, TICKET_TYPE, type Tone } from '@/pages/desk/labels'
-import { scopeLabel } from '@/constants/roles'
 
 const ORDER_STATUS: Record<Order['status'], { label: string; tone: Tone }> = {
   paid: { label: '已支付', tone: 'ok' },
@@ -39,7 +39,7 @@ function useRuntimeVersion() {
 }
 
 export function AccountPage({ standalone = false }: { standalone?: boolean }) {
-  const { me, loading, signOut, isAdmin, isCaseWorker, canOps } = useAuth()
+  const { me, loading, signOut, isStudent } = useAuth()
   useRuntimeVersion()
   const toast = useToast()
 
@@ -55,7 +55,7 @@ export function AccountPage({ standalone = false }: { standalone?: boolean }) {
     )
   }
 
-  const staff = isAdmin || isCaseWorker || canOps
+  const staff = !isStudent
   const mine = ORDERS.filter((o) => o.ownerId === me.userId)
   const tickets = RUNTIME.tickets.filter((t) => t.studentId === me.userId)
   const refunds = RUNTIME.refunds.filter((r) => r.studentId === me.userId)
@@ -67,13 +67,12 @@ export function AccountPage({ standalone = false }: { standalone?: boolean }) {
         title={`${me.nickname ?? `#${me.userId}`} 的账户`}
         lede={
           staff
-            ? '账号信息、身份与登录方式。要改权限请走「角色与权限」，这一页只管账号本身。'
+            ? '账号信息、身份与登录方式。这一页只管账号本身，不涉及权限配置。'
             : '你报了什么课、办过哪些单、怎么换账号，都在这一页。学员账号只看得到自己的数据。'
         }
         meta={
           <>
-            <Badge tone="info">{me.roleNames.join(' / ') || '无角色'}</Badge>
-            <Badge tone="plain">{scopeLabel(me.scopeType)}</Badge>
+            <Badge tone="info">{me.roleName}</Badge>
             <span className="tabular text-2xs text-chalk-faint">#{me.userId}</span>
           </>
         }
@@ -102,8 +101,7 @@ export function AccountPage({ standalone = false }: { standalone?: boolean }) {
                   { k: '用户 ID', v: <span className="tabular">#{me.userId}</span> },
                   { k: '机构', v: me.institutionName ?? '—' },
                   { k: '校区', v: me.campusName ?? '—' },
-                  { k: '身份', v: me.roleNames.join('、') || '无角色' },
-                  { k: '能看到的范围', v: scopeLabel(me.scopeType) },
+                  { k: '身份', v: me.roleName },
                 ]}
               />
             </div>

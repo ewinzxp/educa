@@ -1,5 +1,7 @@
 # PROJECT_PRD_V2 — edu-data 权限体系（RBAC + 数据权限）需求说明书
 
+> **废止说明（2026-12-10）**：本文整篇描述 RBAC + 数据权限增量（54 权限点 / 8 角色 / 四档数据范围 / 15 个治理端点），该体系已按需求边界整体删除，本文**仅作历史归档，不再有效**。现行需求基线为 `docs/education-need.md`，范围变更记录见 `docs/design/scope-boundary.md`。
+
 | 项目 | 内容 |
 | --- | --- |
 | 文档名称 | edu-data 产品需求说明书（Product Requirements Document）第二版 |

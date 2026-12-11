@@ -2,7 +2,7 @@ import { beforeEach, describe, expect, it } from 'vitest'
 import { screen, within } from '@testing-library/react'
 import userEvent from '@testing-library/user-event'
 import { renderAt } from '@/test/utils'
-import { getSnapshot, raiseHandoff, resetDesk } from '@/desk/store'
+import { getSnapshot, raiseHandoff, repliesFor, resetDesk } from '@/desk/store'
 
 /**
  * 客服工作台。
@@ -24,16 +24,18 @@ describe('身份分流', () => {
     expect(screen.queryByText(/我是星辰教育的智能客服/)).toBeNull()
   })
 
-  it('学员访问 /desk 会被告知没有作业权限，而不是看到空壳', async () => {
+  it('学员访问 /desk 会被告知需要客服身份，而不是看到空壳', async () => {
     renderAt('/desk', 70008)
 
-    expect(await screen.findByText('当前身份没有客服作业权限')).toBeInTheDocument()
-    expect(screen.getByText(/P036/)).toBeInTheDocument()
+    expect(await screen.findByText('这个页面需要客服身份')).toBeInTheDocument()
+    expect(screen.queryByTestId('desk-list')).toBeNull()
+    expect(screen.queryByText(/P036/)).toBeNull()
   })
 
-  it('讲师只有学员档案权限（P045），不进工作台', async () => {
-    renderAt('/', 70007)
-    expect(await screen.findByText(/我是星辰教育的智能客服/, {}, { timeout: 5000 })).toBeInTheDocument()
+  it('运营访问 /desk 也被告知需要客服身份——三个端口按角色隔离', async () => {
+    renderAt('/desk', 70003)
+    expect(await screen.findByText('这个页面需要客服身份')).toBeInTheDocument()
+    expect(screen.queryByTestId('desk-list')).toBeNull()
   })
 })
 
@@ -107,8 +109,8 @@ describe('工单处理', () => {
   })
 })
 
-describe('退款审批与职责分离', () => {
-  it('客服能通过审批，但看不到「确认打款」——P043 在运营手上', async () => {
+describe('退款审批', () => {
+  it('客服审批通过后，同一工作台就能确认打款——不再按权限点拆分职责', async () => {
     const user = userEvent.setup()
     renderAt('/desk', 70004)
 
@@ -119,21 +121,23 @@ describe('退款审批与职责分离', () => {
     await user.click(await screen.findByRole('button', { name: '审批通过' }))
 
     expect((await screen.findAllByText('已通过 · 待打款')).length).toBeGreaterThan(0)
-    expect(await screen.findByText(/已通过，单据流转到财务打款/)).toBeInTheDocument()
-    expect(screen.queryByRole('button', { name: '确认打款' })).toBeNull()
-    expect(screen.getByText(/这不是按钮坏了，是职责分离/)).toBeInTheDocument()
+    expect(await screen.findByText(/已通过，下一步确认打款/)).toBeInTheDocument()
+    // 初版这里打款按钮被 P043 挡住，客服只能看到「职责分离」的说明；
+    // 权限体系删除后，进工作台的就是客服，审批到打款是同一条闭环。
+    expect(await screen.findByRole('button', { name: '确认打款' })).toBeInTheDocument()
+    expect(screen.queryByText(/职责分离/)).toBeNull()
   })
 
-  it('运营直接打开工作台能看到「确认打款」，因为持有 P043', async () => {
+  it('打款后单据进入已完结，客服侧全程可走', async () => {
     const user = userEvent.setup()
-    renderAt('/desk', 70003)
+    renderAt('/desk', 70004)
 
     await user.click(await screen.findByRole('button', { name: /^退款审核/ }))
     const list = await screen.findByTestId('desk-list')
     await user.click(within(list).getByText(/申请转班未成功/))
 
-    expect(await screen.findByRole('button', { name: '确认打款' })).toBeInTheDocument()
-    expect(screen.queryByText(/这不是按钮坏了，是职责分离/)).toBeNull()
+    await user.click(await screen.findByRole('button', { name: '确认打款' }))
+    expect(await screen.findByText(/已确认打款/)).toBeInTheDocument()
   })
 
   it('驳回必须填原因，填了才落状态', async () => {
@@ -199,5 +203,79 @@ describe('转人工：学员与客服共用同一份事实', () => {
 
     renderAt('/desk', 70004)
     expect(await screen.findByText(/辰光-学员 · 学员主动要求/)).toBeInTheDocument()
+  })
+})
+
+/**
+ * 需求 2.2 的最后一公里：客服说的话要**真的到学员那里**。
+ *
+ * 改造前这里没有回复通道，学员端界面却写着「他会在这里答复你」——
+ * 一句系统做不到的承诺。这两条用例守的是「承诺已兑现」：
+ * 回复进了共享消息流，同时在这单的处理记录里留痕。
+ */
+describe('回复学员', () => {
+  it('客服发一条回复，学员端收得到', async () => {
+    const user = userEvent.setup()
+    renderAt('/desk', 70004)
+
+    const list = await screen.findByTestId('desk-list')
+    await user.click(within(list).getByText(/学员-陈同学 · 连续两次未识别/))
+
+    const box = await screen.findByPlaceholderText(/给学员的答复/)
+    await user.type(box, '已核对，本周内走退款流程')
+    await user.click(screen.getByRole('button', { name: '发送给学员' }))
+
+    // 客服台这边：已发出的回复列在原处，发完输入框清空
+    expect(await screen.findByText('已核对，本周内走退款流程')).toBeInTheDocument()
+    expect(box).toHaveValue('')
+    // 学员端那边：同一句话进了共享消息流
+    expect(repliesFor(70008).map((m) => m.text)).toContain('已核对，本周内走退款流程')
+  })
+
+  it('回复同时写进处理记录，审计查得到', async () => {
+    const user = userEvent.setup()
+    renderAt('/desk', 70004)
+
+    const list = await screen.findByTestId('desk-list')
+    await user.click(within(list).getByText(/学员-陈同学 · 连续两次未识别/))
+    await user.type(await screen.findByPlaceholderText(/给学员的答复/), '已联系教务确认')
+    await user.click(screen.getByRole('button', { name: '发送给学员' }))
+
+    await user.click(screen.getByRole('button', { name: /审计日志/ }))
+    const log = await screen.findByTestId('audit-log')
+    expect(within(log).getByText(/回复学员：已联系教务确认/)).toBeInTheDocument()
+  })
+})
+
+/**
+ * 需求 6.2「工单处理过程应支持日志记录与审计」。
+ *
+ * 处理记录按案件存，想回答「今天谁做了什么」得逐个点开——那不叫审计。
+ * 这里把三处记录摊成一条时间线，并且能跳回原案。
+ */
+describe('审计日志', () => {
+  it('把所有案件的处理动作摊成一条按时间倒序的时间线', async () => {
+    const user = userEvent.setup()
+    renderAt('/desk', 70004)
+
+    await user.click(await screen.findByRole('button', { name: /审计日志/ }))
+    const log = await screen.findByTestId('audit-log')
+
+    // 种子里已有工单的处理记录：认领、跟进、结案
+    expect(within(log).getAllByText(/接入会话|跟进|结案|指派/).length).toBeGreaterThan(0)
+    // 每一条都要能看出「在哪件事上」，只给时间与动作等于没有上下文
+    expect(within(log).getAllByText(/^TK/).length).toBeGreaterThan(0)
+  })
+
+  it('点一条日志能跳回原来的案件', async () => {
+    const user = userEvent.setup()
+    renderAt('/desk', 70004)
+
+    await user.click(await screen.findByRole('button', { name: /审计日志/ }))
+    const log = await screen.findByTestId('audit-log')
+    await user.click(within(log).getAllByRole('button')[0])
+
+    // 跳回案件详情：右侧重新出现处理记录分区
+    expect(await screen.findByText('处理记录')).toBeInTheDocument()
   })
 })

@@ -1,5 +1,7 @@
 # PROJECT_PRD_V3 — edu-data 在线教育业务平台产品需求说明书
 
+> **部分废止说明（2026-12-10）**：本文合并了已删除的 V2 权限域，文中 54 权限点 / 8 角色 / 四档数据范围 / 权限治理后台相关需求、表数与端点口径均已作废。现行实现只覆盖 `docs/education-need.md` 定义的学员、客服、运营三类角色及对应业务功能；请以需求文档与 `docs/design/scope-boundary.md` 为准。
+
 | 项目 | 内容 |
 | --- | --- |
 | 文档名称 | edu-data 产品需求说明书（Product Requirements Document）第三版 |

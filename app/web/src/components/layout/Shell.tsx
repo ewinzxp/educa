@@ -1,55 +1,27 @@
 import { NavLink, Link } from 'react-router-dom'
 import type { ReactNode } from 'react'
 import { useAuth } from '@/auth/AuthContext'
-import { API_BASE, IS_MOCK } from '@/api/mode'
 import { Badge, Button } from '@/components/ui/primitives'
-import { scopeLabel } from '@/constants/roles'
 import { cn } from '@/lib/cn'
-import type { PermissionNo } from '@/types'
 
-interface NavItem {
-  to: string
-  label: string
-  perm: PermissionNo | null
-  end?: boolean
-}
-
-const NAV: { title: string; items: NavItem[] }[] = [
-  {
-    title: '治理',
-    items: [
-      { to: '/', label: '概览', perm: null, end: true },
-      { to: '/users', label: '用户', perm: 'P047' },
-    ],
-  },
-  {
-    title: '授权',
-    items: [
-      { to: '/roles', label: '角色与权限', perm: 'P050' },
-      { to: '/permissions', label: '权限点目录', perm: 'P052' },
-    ],
-  },
-  {
-    title: '追溯',
-    items: [{ to: '/audit', label: '鉴权审计', perm: 'P054' }],
-  },
-  /**
-   * 只有「我的账户」，没有「我的权限」。
-   *
-   * 权限面曾经是独立一页：54 格刻度、按域列出的点位表、`32/54`。对那些数据
-   * 是真的，但它回答的是治理侧的问题（我能看哪个菜单、能调哪个接口）。
-   * 本人看自己这份刻度做不了任何事——能做什么已经由导航渲染出来，进不去
-   * 的地方由 403 页就地说明缺哪个权限点。真正要对照矩阵的是管理员，
-   * 那条路是「角色与权限」与「权限点目录」。
-   */
-  {
-    title: '账号',
-    items: [{ to: '/account', label: '我的账户', perm: null }],
-  },
+/**
+ * 员工侧栏。
+ *
+ * 初版这里挂了三组治理导航——「治理（概览/用户）·授权（角色与权限/权限点目录）
+ * ·追溯（鉴权审计）」，加一条顶栏权限刻度。需求文档里没有这些页面，
+ * 它们只服务 RBAC 后台；后台整体删除后，侧栏只剩员工真正会去的
+ * 工作台、运营台与个人账户三个落点。
+ *
+ * 学员不套这层侧栏（学员端是纯对话界面），见 App.tsx 的 AccountRoute。
+ */
+const NAV: { to: string; label: string; end?: boolean }[] = [
+  { to: '/desk', label: '客服工作台' },
+  { to: '/ops', label: '运营控制台' },
+  { to: '/account', label: '我的账户' },
 ]
 
 export function Shell({ children }: { children: ReactNode }) {
-  const { me, has } = useAuth()
+  const { me, signOut } = useAuth()
 
   return (
     <div className="grid min-h-[100dvh] grid-cols-1 lg:grid-cols-[252px_1fr]">
@@ -63,7 +35,7 @@ export function Shell({ children }: { children: ReactNode }) {
                 </span>
                 <div className="leading-tight">
                   <div className="text-sm text-chalk">星辰教育</div>
-                  <div className="text-2xs tracking-[0.14em] text-chalk-faint">权限治理</div>
+                  <div className="text-2xs tracking-[0.14em] text-chalk-faint">智能客服</div>
                 </div>
               </div>
             </Link>
@@ -73,50 +45,35 @@ export function Shell({ children }: { children: ReactNode }) {
             aria-label="主导航"
             className="flex gap-4 overflow-x-auto px-4 pb-3 lg:flex-1 lg:flex-col lg:gap-0 lg:overflow-visible lg:px-2 lg:pb-0"
           >
-            {NAV.map((group) => {
-              // 只渲染拿得到的入口。之前把无权限项灰着挂在导航里「演示拦截」，
-              // 对真实用户只是噪音：他既点不进去，也不知道该找谁要权限。
-              // 越权的判定仍由后端与 RequirePermission 兜住，不靠隐藏菜单。
-              const items = group.items.filter((item) => item.perm === null || has(item.perm))
-              if (items.length === 0) return null
-              return (
-                <div key={group.title} className="min-w-max lg:mb-4 lg:min-w-0">
-                  <div className="mb-1 hidden px-2 text-2xs uppercase tracking-[0.14em] text-chalk-faint lg:block">
-                    {group.title}
-                  </div>
-                  <div className="flex gap-1 lg:flex-col">
-                    {items.map((item) => (
-                      <NavLink
-                        key={item.to}
-                        to={item.to}
-                        end={item.end}
-                        title={item.label}
-                        className={({ isActive }) =>
-                          cn(
-                            'relative flex items-center gap-2 whitespace-nowrap rounded-sm px-2 py-1.5 text-sm transition-colors duration-150',
-                            isActive
-                              ? 'bg-white/[0.05] text-chalk'
-                              : 'text-chalk-dim hover:bg-white/[0.03] hover:text-chalk',
-                          )
-                        }
-                      >
-                        {({ isActive }) => (
-                          <>
-                            <span
-                              className={cn(
-                                'absolute left-0 top-1/2 hidden h-3 w-[2px] -translate-y-1/2 bg-yellow transition-opacity lg:block',
-                                isActive ? 'opacity-100' : 'opacity-0',
-                              )}
-                            />
-                            <span className="truncate">{item.label}</span>
-                          </>
+            {NAV.map((item) => (
+              <div key={item.to} className="min-w-max lg:mb-1 lg:min-w-0">
+                <NavLink
+                  to={item.to}
+                  end={item.end}
+                  title={item.label}
+                  className={({ isActive }) =>
+                    cn(
+                      'relative flex items-center gap-2 whitespace-nowrap rounded-sm px-2 py-1.5 text-sm transition-colors duration-150',
+                      isActive
+                        ? 'bg-white/[0.05] text-chalk'
+                        : 'text-chalk-dim hover:bg-white/[0.03] hover:text-chalk',
+                    )
+                  }
+                >
+                  {({ isActive }) => (
+                    <>
+                      <span
+                        className={cn(
+                          'absolute left-0 top-1/2 hidden h-3 w-[2px] -translate-y-1/2 bg-yellow transition-opacity lg:block',
+                          isActive ? 'opacity-100' : 'opacity-0',
                         )}
-                      </NavLink>
-                    ))}
-                  </div>
-                </div>
-              )
-            })}
+                      />
+                      <span className="truncate">{item.label}</span>
+                    </>
+                  )}
+                </NavLink>
+              </div>
+            ))}
           </nav>
 
           <div className="hidden border-t border-rule px-4 py-3 lg:block">
@@ -124,20 +81,15 @@ export function Shell({ children }: { children: ReactNode }) {
               <div className="flex flex-col gap-1.5">
                 <div className="text-sm text-chalk">{me.nickname}</div>
                 <div className="flex flex-wrap gap-1">
-                  {me.roleNames.length > 0 ? (
-                    me.roleNames.map((r) => (
-                      <Badge key={r} tone="info">
-                        {r}
-                      </Badge>
-                    ))
-                  ) : (
-                    <Badge tone="danger">无角色</Badge>
-                  )}
-                  <Badge tone="plain">{scopeLabel(me.scopeType)}</Badge>
+                  <Badge tone="info">{me.roleName}</Badge>
                 </div>
-                <Link to="/login" className="mt-1 text-2xs text-chalk-faint hover:text-yellow">
+                <button
+                  type="button"
+                  onClick={signOut}
+                  className="mt-1 text-left text-2xs text-chalk-faint hover:text-yellow"
+                >
                   切换身份 →
-                </Link>
+                </button>
               </div>
             ) : (
               <Link to="/login">
@@ -153,15 +105,8 @@ export function Shell({ children }: { children: ReactNode }) {
       <div className="flex min-w-0 flex-col">
         <header className="sticky top-0 z-30 flex flex-wrap items-center justify-between gap-3 border-b border-rule bg-board/85 px-4 py-2.5 backdrop-blur-md lg:px-8">
           <div className="flex items-center gap-2 text-2xs text-chalk-faint">
-            <span
-              className={cn(
-                'inline-block h-1.5 w-1.5 rounded-full',
-                IS_MOCK ? 'bg-jade animate-pulseSoft' : 'bg-yellow',
-              )}
-            />
-            <span>{IS_MOCK ? '模拟数据 · MSW 拦截' : '真实后端 · src/ FastAPI'}</span>
-            <span className="hidden text-rule sm:inline">|</span>
-            <span className="hidden sm:inline">接口前缀 {API_BASE}</span>
+            <span className="inline-block h-1.5 w-1.5 rounded-full bg-jade animate-pulseSoft" />
+            <span>本地演示 · 数据刷新即复位</span>
           </div>
           <div className="flex items-center gap-3">
             {me ? (
@@ -190,7 +135,7 @@ export function Shell({ children }: { children: ReactNode }) {
         <main className="min-w-0 flex-1 px-4 py-5 lg:px-8 lg:py-7">{children}</main>
 
         <footer className="border-t border-rule px-4 py-3 text-2xs text-chalk-faint lg:px-8">
-          权限判定依据 PROJECT_PRD_V3 第 5 章 · 54 个权限点 / 8 个角色 / 四档数据范围
+          身份与职责见需求文档第 2 章 · 学员 / 客服 / 运营
         </footer>
       </div>
     </div>

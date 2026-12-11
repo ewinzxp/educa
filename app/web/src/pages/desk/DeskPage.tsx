@@ -2,10 +2,10 @@ import { useMemo, useState } from 'react'
 import { Link } from 'react-router-dom'
 import { useAuth } from '@/auth/AuthContext'
 import { Badge, Button, EmptyState } from '@/components/ui/primitives'
-import { useDesk } from '@/desk/store'
-import type { PermissionNo } from '@/types'
+import { auditLog, useDesk } from '@/desk/store'
 import { cn } from '@/lib/cn'
 import { money, relative } from '@/lib/format'
+import { AuditLog } from './AuditLog'
 import { CaseDetail } from './CaseDetail'
 import {
   HANDOFF_STATUS,
@@ -17,24 +17,25 @@ import {
   type Tone,
 } from './labels'
 
-type Tab = 'handoff' | 'ticket' | 'refund'
+type CaseKind = 'handoff' | 'ticket' | 'refund'
+type Tab = CaseKind | 'audit'
 
 interface TabSpec {
   key: Tab
   label: string
-  /** 这一队列表格对应的权限点；拿不到就不显示该队列 */
-  perm: PermissionNo
 }
 
 const TABS: TabSpec[] = [
-  { key: 'handoff', label: '待接入会话', perm: 'P044' },
-  { key: 'ticket', label: '工单', perm: 'P036' },
-  { key: 'refund', label: '退款审核', perm: 'P040' },
+  { key: 'handoff', label: '待接入会话' },
+  { key: 'ticket', label: '工单' },
+  { key: 'refund', label: '退款审核' },
+  // 需求 6.2：审计不是某个案件的附属信息，是独立的一个入口
+  { key: 'audit', label: '审计日志' },
 ]
 
 interface Row {
   id: string
-  kind: Tab
+  kind: CaseKind
   title: string
   meta: string
   status: { label: string; tone: Tone }
@@ -55,19 +56,25 @@ interface Row {
  * 出现在处理面板里，客服看的是「这人卡在哪一步、缺什么信息」，而不是「接着往下聊」。
  */
 export function DeskPage() {
-  const { me, has, signOut } = useAuth()
+  const { me, role, signOut } = useAuth()
   const desk = useDesk()
   const [tab, setTab] = useState<Tab>('handoff')
   const [showDone, setShowDone] = useState(false)
   const [selected, setSelected] = useState<string | null>(null)
 
-  const visibleTabs = useMemo(() => TABS.filter((t) => has(t.perm)), [has])
-
-  // 当前身份一个队列都拿不到时，不该渲染空壳——直接说明原因
-  const firstAllowed = visibleTabs[0]?.key
-  const activeTab: Tab = visibleTabs.some((t) => t.key === tab) ? tab : (firstAllowed ?? 'handoff')
+  /**
+   * 三个队列对客服全部可见（需求 2.2：人工兜底、复杂售后、工单跟进）。
+   * 初版按 P036 / P040 / P044 三个权限点裁剪，客服少一点就少一个队列，
+   * 权限体系删除后不需要这层裁剪——角色是客服，三个队列就该都在手上。
+   *
+   * 学员进工作台仍挡在门外，但给一句能懂的话，不是空壳。
+   */
+  const visibleTabs: TabSpec[] = role === 'service' ? TABS : []
+  const activeTab: Tab = visibleTabs.some((t) => t.key === tab) ? tab : (visibleTabs[0]?.key ?? 'handoff')
 
   const rows = useMemo<Row[]>(() => {
+    // 审计视图不是「案件队列」，没有可选中处理的单子
+    if (activeTab === 'audit') return []
     if (activeTab === 'handoff') {
       return desk.handoffs
         .map<Row>((h) => ({
@@ -115,6 +122,8 @@ export function DeskPage() {
       handoff: desk.handoffs.filter((h) => h.status === 'waiting').length,
       ticket: desk.tickets.filter((t) => t.status !== 'resolved').length,
       refund: desk.refunds.filter((r) => r.status === 'reviewing').length,
+      // 审计条目不区分待办，这里给的是「一共留了多少条痕」
+      audit: auditLog().length,
     }),
     [desk],
   )
@@ -123,10 +132,10 @@ export function DeskPage() {
     return (
       <div className="grid min-h-[100dvh] place-items-center bg-board px-6">
         <div className="max-w-[46ch] text-center">
-          <div className="text-sm text-chalk">当前身份没有客服作业权限</div>
+          <div className="text-sm text-chalk">这个页面需要客服身份</div>
           <p className="mt-2 text-xs leading-relaxed text-chalk-faint">
-            工作台需要 P036（范围内工单查看）、P040（范围内退款查看）或 P044（咨询分配改派）之一。
-            你持有 {me?.permissions.length ?? 0} 个权限点，都在学员自助域——请回到学员端。
+            你当前的身份是「{me?.roleName ?? '未登录'}」。客服工作台只处理人提交的事
+            （待接入会话、工单、退款审核），学员请回到对话页，运营请到运营控制台。
           </p>
           <Button className="mt-5" onClick={signOut}>
             切换身份
@@ -188,15 +197,7 @@ export function DeskPage() {
         <div className="mt-auto border-t border-rule px-3 py-3">
           <div className="text-xs text-chalk">{me?.nickname ?? '未登录'}</div>
           <div className="mt-1 flex flex-wrap items-center gap-1">
-            {me?.roleNames?.length ? (
-              me.roleNames.map((r) => (
-                <Badge key={r} tone="info">
-                  {r}
-                </Badge>
-              ))
-            ) : (
-              <Badge tone="plain">无角色</Badge>
-            )}
+            {me ? <Badge tone="info">{me.roleName}</Badge> : <Badge tone="plain">无身份</Badge>}
           </div>
           <div className="mt-2 flex items-center gap-3">
             {/* 账户页在治理侧栏之外，这里给一个直接入口，别让人记 URL */}
@@ -214,8 +215,21 @@ export function DeskPage() {
         </div>
       </aside>
 
-      {/* 中：案件列表 */}
-      <section className="flex min-h-0 min-w-0 flex-col border-r border-rule bg-board">
+      {/* 中：案件列表 / 右：处理面板 —— 审计视图横跨这两栏 */}
+      {activeTab === 'audit' ? (
+        <section className="col-span-1 flex min-h-0 min-w-0 flex-col lg:col-span-2">
+          <AuditLog
+            onOpen={(kind, id) => {
+              // 点一条日志跳回原案；先把「含已完结」打开，否则已结案的会被过滤掉
+              setShowDone(true)
+              setSelected(id)
+              setTab(kind)
+            }}
+          />
+        </section>
+      ) : (
+        <>
+          <section className="flex min-h-0 min-w-0 flex-col border-r border-rule bg-board">
         <header className="flex items-center justify-between gap-2 border-b border-rule px-4 py-3">
           <div className="text-sm text-chalk">
             {visibleTabs.find((t) => t.key === activeTab)?.label}
@@ -282,6 +296,8 @@ export function DeskPage() {
           </div>
         )}
       </section>
+        </>
+      )}
     </div>
   )
 }
